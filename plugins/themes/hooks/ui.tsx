@@ -1,6 +1,8 @@
 import type { Elements } from 'claude-code'
 
 import type { Draft, SceneChoice, Trial } from '../types/index.js'
+import { SWATCH_GRID, contrast } from './palette.js'
+import type { SwatchCell } from './palette.js'
 import type { Preset } from './presets.js'
 
 /** The elements the pane draws with. `Svg` is missing on the terminal. */
@@ -10,6 +12,8 @@ export type UI = Pick<Elements['desktop'], 'Box' | 'Text' | 'Button' | 'Input' |
 
 export type Handlers = {
   setHex: (text: string) => void
+  /** Loads a grid color into the draft and preview; the app is untouched. */
+  pickColor: (hex: string) => void
   typeHex: (text: string) => void
   setScene: (scene: string) => void
   load: (preset: Preset) => void
@@ -69,6 +73,22 @@ const Swatch = (ui: UI, preset: Preset, key: string, onPress: () => void) => (
   </ui.Button>
 )
 
+// A Button holds only strings and Text, so a cell is a Text with the color as
+// its background. The chosen cell shows a check in whichever ink reads on it.
+// The terminal paints the same background on one cell.
+function ColorCell(ui: UI, cell: SwatchCell, isChosen: boolean, onPress: () => void) {
+  const ink = contrast(cell.hex, '#ffffff') >= contrast(cell.hex, '#1a1a1a') ? '#ffffff' : '#1a1a1a'
+  const name = `${cell.hue}, shade ${cell.shade}`
+
+  return (
+    <ui.Button key={`color-${cell.key}`} label={isChosen ? `${name}, selected` : name} plain onPress={onPress}>
+      <ui.Text backgroundColor={cell.hex} color={isChosen ? ink : cell.hex}>
+        {isChosen ? '✓' : '●'}
+      </ui.Text>
+    </ui.Button>
+  )
+}
+
 export function paneView(ui: UI, d: PaneData, hs: Handlers) {
   const { Box, Text, Button, Input, Select, Svg } = ui
   const builtIns = d.presets.filter(preset => preset.builtIn)
@@ -84,6 +104,13 @@ export function paneView(ui: UI, d: PaneData, hs: Handlers) {
         </Text>
       )}
 
+      <Box key="colors" flexDirection="column">
+        {SWATCH_GRID.map((row, i) => (
+          <Box key={`color-row-${i + 1}`} flexDirection="row">
+            {row.map(cell => ColorCell(ui, cell, cell.hex === d.draft.hex, () => hs.pickColor(cell.hex)))}
+          </Box>
+        ))}
+      </Box>
       <Box flexDirection="row" gap={1}>
         {builtIns.map(preset => Swatch(ui, preset, `swatch-${keyOf(preset.name)}`, () => hs.load(preset)))}
       </Box>

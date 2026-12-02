@@ -336,6 +336,12 @@ export const register: Register = on => {
           })
         }
       },
+      pickColor: hex =>
+        run(async () => {
+          await update($, draftAtom, d => ({ ...d, hex }))
+          await update($, fieldAtom, () => hex)
+          await setMessage($, null)
+        }),
       // Live preview while typing: a whole hex redraws it, anything else waits for Enter.
       typeHex: text => {
         const hex = normalizeHex(text)

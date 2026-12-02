@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine, Plugin } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { lookFromColor } from './palette.js'
+import { SWATCH_GRID, lookFromColor } from './palette.js'
 import { previewSvg } from './preview.js'
 import { SCENES, sceneSvg } from './scenes.js'
 
@@ -288,6 +288,51 @@ test('a swatch loads its preset into the pane without touching the app', async (
   expect((await ui.find({ key: 'hex' }))?.props.value).toBe('#2c6ba6')
   expect((await ui.find({ key: 'scene' }))?.props.value).toBe('snow')
   expect(seen.sets).toEqual([])
+  await ui.unmount()
+})
+
+test('the pane shows a 5 by 13 color grid, each cell a colored, labeled button', async ($, on) => {
+  await start($, on)
+  const ui = await pane($)
+
+  for (const cell of SWATCH_GRID.flat()) {
+    const button = await ui.find({ key: `color-${cell.key}` })
+    expect(button, cell.key).toBeDefined()
+    expect(button?.props.label).toBe(`${cell.hue}, shade ${cell.shade}`)
+    expect(button?.children, cell.key).toEqual([
+      expect.objectContaining({ type: 'Text', props: expect.objectContaining({ backgroundColor: cell.hex }) }),
+    ])
+  }
+  for (const row of [1, 2, 3, 4, 5]) {
+    expect(await ui.find({ key: `color-row-${row}` }), String(row)).toBeDefined()
+  }
+  await ui.unmount()
+})
+
+test('a grid color loads into the field and preview, marks itself, and leaves the app alone', async ($, on) => {
+  const seen = await start($, on)
+  const ui = await pane($)
+  const cell = SWATCH_GRID[3]![8]!
+  await ui.press({ key: `color-${cell.key}` })
+
+  expect((await ui.find({ key: 'hex' }))?.props.value).toBe(cell.hex)
+  expect(await previewOf(ui)).toBe(previewSvg(cell.hex, 'petals'))
+  expect((await ui.find({ key: `color-${cell.key}` }))?.props.label).toBe(`${cell.hue}, shade ${cell.shade}, selected`)
+  expect(JSON.stringify((await ui.find({ key: `color-${cell.key}` }))?.children)).toContain('✓')
+  expect(JSON.stringify((await ui.find({ key: 'color-red-1' }))?.children)).not.toContain('✓')
+  expect((await ui.find({ key: 'color-red-1' }))?.props.label).toBe('Red, shade 1')
+  expect(seen.sets).toEqual([])
+  expect(seen.clears).toBe(0)
+  await ui.unmount()
+})
+
+test('a hex typed that matches a grid cell marks it', async ($, on) => {
+  await start($, on)
+  const ui = await pane($)
+  const cell = SWATCH_GRID[0]![12]!
+  await ui.input({ key: 'hex', text: cell.hex.toUpperCase() })
+
+  expect((await ui.find({ key: `color-${cell.key}` }))?.props.label).toContain('selected')
   await ui.unmount()
 })
 

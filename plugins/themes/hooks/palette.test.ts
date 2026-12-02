@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { contrast, lookFromColor, normalizeHex } from './palette.js'
+import { SWATCH_GRID, contrast, lookFromColor, normalizeHex } from './palette.js'
 
 const BUILT_IN_HEXES = ['#c93a6b', '#a8232f', '#2c6ba6']
 const EXTREMES = ['#fafafa', '#050505']
@@ -183,4 +183,57 @@ test('a scene names the backdrop in the picked color, none leaves it out', () =>
 
 test('the same pick gives the same look', () => {
   expect(lookFromColor('#2c6ba6', 'snow')).toEqual(lookFromColor('#2c6ba6', 'snow'))
+})
+
+test('the swatch grid is 12 hues from red and a gray column, 5 shades down', () => {
+  expect(SWATCH_GRID.length).toBe(5)
+
+  for (const row of SWATCH_GRID) {
+    expect(row.length).toBe(13)
+    expect(row.map(cell => cell.hue)).toEqual([
+      'Red', 'Orange', 'Gold', 'Yellow', 'Lime', 'Green', 'Teal', 'Cyan', 'Blue', 'Indigo', 'Purple', 'Pink', 'Gray',
+    ])
+  }
+
+  const hexes = SWATCH_GRID.flat().map(cell => cell.hex)
+  expect(new Set(hexes).size).toBe(65)
+  expect(new Set(SWATCH_GRID.flat().map(cell => cell.key)).size).toBe(65)
+
+  for (const hex of hexes) {
+    expect(normalizeHex(hex)).toBe(hex)
+  }
+
+  // Red leads: its red channel is the strongest in every shade.
+  for (const row of SWATCH_GRID) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(row[0]!.hex.slice(i, i + 2), 16)) as [number, number, number]
+    expect(r).toBeGreaterThan(g)
+    expect(r).toBeGreaterThan(b)
+  }
+
+  // The gray column has no hue.
+  for (const row of SWATCH_GRID) {
+    const gray = row[12]!.hex
+    expect(gray.slice(1, 3)).toBe(gray.slice(3, 5))
+    expect(gray.slice(3, 5)).toBe(gray.slice(5, 7))
+  }
+})
+
+test('each swatch column runs light to deep', () => {
+  for (let column = 0; column < 13; column += 1) {
+    const shades = SWATCH_GRID.map(row => contrast(row[column]!.hex, '#ffffff'))
+
+    for (let i = 1; i < shades.length; i += 1) {
+      expect(shades[i]!).toBeGreaterThan(shades[i - 1]!)
+    }
+  }
+})
+
+test('every swatch is a usable pick', () => {
+  for (const cell of SWATCH_GRID.flat()) {
+    const look = lookFromColor(cell.hex, 'petals')
+
+    expect(look.problems.filter(line => line.startsWith("Desktop won't paint")), cell.key).toEqual([])
+    const light = look.args.colors?.inputs.light ?? {}
+    expect(contrast(light['role-accent-on']!, light['role-accent-fill']!), cell.key).toBeGreaterThanOrEqual(4.5)
+  }
 })

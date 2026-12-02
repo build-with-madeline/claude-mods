@@ -126,6 +126,34 @@ function oklchHex(L: number, C: number, H: number): Hex {
   return toHex(oklchToRgb(L, 0, H))
 }
 
+export type SwatchCell = {
+  /** The button key's tail, such as `red-1` (lightest) to `red-5` (deepest). */
+  key: string
+  hue: string
+  /** 1 (light) to 5 (deep). */
+  shade: number
+  hex: Hex
+}
+
+// Twelve hues 30 degrees apart in OKLCH, from red, then gray. Each column holds
+// one chroma and steps lightness down, so a row reads as one shade across the
+// wheel. Out of gamut, oklchHex lowers the chroma until it fits.
+const SWATCH_HUES = ['Red', 'Orange', 'Gold', 'Yellow', 'Lime', 'Green', 'Teal', 'Cyan', 'Blue', 'Indigo', 'Purple', 'Pink']
+const SWATCH_START = 25
+const SWATCH_CHROMA = 0.15
+const SWATCH_SHADES = [0.84, 0.73, 0.62, 0.51, 0.4]
+
+/** The pane's color grid: 5 rows of shades, light to deep, by 13 columns. */
+export const SWATCH_GRID: readonly (readonly SwatchCell[])[] = SWATCH_SHADES.map((l, row) => [
+  ...SWATCH_HUES.map((hue, column) => ({
+    key: `${hue.toLowerCase()}-${row + 1}`,
+    hue,
+    shade: row + 1,
+    hex: oklchHex(l, SWATCH_CHROMA, SWATCH_START + column * 30),
+  })),
+  { key: `gray-${row + 1}`, hue: 'Gray', shade: row + 1, hex: oklchHex(l, 0, 0) },
+])
+
 const lightAnchors = ([, c, h]: Lch) =>
   Object.fromEntries(
     Object.entries(LIGHT_ANCHORS).map(([name, spot]) => [name, oklchHex(spot.l, Math.min(c, spot.c), h)]),
