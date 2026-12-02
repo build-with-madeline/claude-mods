@@ -9,7 +9,10 @@ import {
   REVIEW_WORD,
   age,
   byActivity,
+  byEnded,
   ciOf,
+  endedAt,
+  endedLabel,
   needsAttention,
   duration,
   reviewOf,
@@ -50,42 +53,76 @@ const Header = (ui: UI, d: PaneData, hs: Handlers) => (
   </ui.Box>
 )
 
-export const listView = (ui: UI, d: PaneData, hs: Handlers) => {
+const openRow = (ui: UI, d: PaneData, hs: Handlers, pr: Pr) => {
   const { Box, Text, Button } = ui
+  const ci = ciOf(pr)
+  const autoFix = d.switches[pr.url]?.autoFix === true
+  return (
+    <Box flexDirection="column" marginTop={1}>
+      <Button key={`row-${keyOf(pr.key)}`} plain onPress={() => hs.open(pr.key)}>
+        <Text bold wrap="truncate-end">
+          {pr.repo}#{pr.number} {pr.title}
+        </Text>
+      </Button>
+      <Text>
+        <Text color={CI_COLOR[ci]}>
+          {CI_ICON[ci]} {CI_WORD[ci]}
+        </Text>
+        <Text dimColor>
+          {'  '}
+          {reviewOf(pr)}
+          {'  '}open {age(pr.createdAt, d.now)}
+        </Text>
+        {autoFix && <Text color="suggestion">{'  '}Auto-fix</Text>}
+        {needsAttention(pr) && <Text color="warning">{'  '}•</Text>}
+      </Text>
+    </Box>
+  )
+}
+
+const endedRow = (ui: UI, d: PaneData, hs: Handlers, pr: Pr) => {
+  const { Box, Text, Button } = ui
+  const merged = pr.state === 'merged'
+  return (
+    <Box flexDirection="column" marginTop={1}>
+      <Button key={`row-${keyOf(pr.key)}`} plain onPress={() => hs.open(pr.key)}>
+        <Text bold wrap="truncate-end">
+          {pr.repo}#{pr.number} {pr.title}
+        </Text>
+      </Button>
+      <Text>
+        <Text color={merged ? 'success' : 'inactive'}>{merged ? 'Merged' : 'Closed'}</Text>
+        <Text dimColor>
+          {'  '}
+          {endedLabel(pr, d.now)}
+        </Text>
+      </Text>
+    </Box>
+  )
+}
+
+export const listView = (ui: UI, d: PaneData, hs: Handlers) => {
+  const { Box, Text } = ui
   if (!d.hasAccounts) return <Text>{NO_ACCOUNTS}</Text>
-  const prs = byActivity(d.prs)
+  const open = byActivity(d.prs.filter(pr => pr.state === 'open'))
+  const ended = byEnded(d.prs.filter(pr => pr.state !== 'open'))
   return (
     <Box flexDirection="column">
       {Header(ui, d, hs)}
       {d.errors.map(err => (
         <Text dimColor>{err}</Text>
       ))}
-      {d.updatedAt !== null && prs.length === 0 && <Text>No open pull requests</Text>}
-      {prs.map(pr => {
-        const ci = ciOf(pr)
-        const autoFix = d.switches[pr.url]?.autoFix === true
-        return (
-          <Box flexDirection="column" marginTop={1}>
-            <Button key={`row-${keyOf(pr.key)}`} plain onPress={() => hs.open(pr.key)}>
-              <Text bold wrap="truncate-end">
-                {pr.repo}#{pr.number} {pr.title}
-              </Text>
-            </Button>
-            <Text>
-              <Text color={CI_COLOR[ci]}>
-                {CI_ICON[ci]} {CI_WORD[ci]}
-              </Text>
-              <Text dimColor>
-                {'  '}
-                {reviewOf(pr)}
-                {'  '}open {age(pr.createdAt, d.now)}
-              </Text>
-              {autoFix && <Text color="suggestion">{'  '}Auto-fix</Text>}
-              {needsAttention(pr) && <Text color="warning">{'  '}•</Text>}
-            </Text>
-          </Box>
-        )
-      })}
+      <Box flexDirection="column" marginTop={1}>
+        <Text bold>Open</Text>
+      </Box>
+      {d.updatedAt !== null && open.length === 0 && <Text>No open pull requests</Text>}
+      {open.map(pr => openRow(ui, d, hs, pr))}
+      {ended.length > 0 && (
+        <Box flexDirection="column" marginTop={1}>
+          <Text bold>Merged and closed · last 7 days</Text>
+          {ended.map(pr => endedRow(ui, d, hs, pr))}
+        </Box>
+      )}
     </Box>
   )
 }
@@ -111,6 +148,7 @@ export const deepView = (ui: UI, d: PaneData, hs: Handlers, pr: Pr) => {
   const hasApp = Object.keys(d.switches).length > 0
   const bs = d.blacksmith
   const id = keyOf(pr.key)
+  const isOpen = pr.state === 'open'
 
   return (
     <Box flexDirection="column">
@@ -124,9 +162,17 @@ export const deepView = (ui: UI, d: PaneData, hs: Handlers, pr: Pr) => {
         <Text dimColor>
           {pr.repo}#{pr.number}  {pr.branch}
         </Text>
-        <Text>
-          {pr.isDraft ? 'Draft' : 'Ready'}  {MERGE_WORD[pr.mergeState]}
-        </Text>
+        {isOpen ? (
+          <Text>
+            {pr.isDraft ? 'Draft' : 'Ready'}  {MERGE_WORD[pr.mergeState]}
+          </Text>
+        ) : (
+          <Text color={pr.state === 'merged' ? 'success' : 'inactive'}>
+            {pr.state === 'merged' ? 'Merged' : 'Closed without merging'}
+            {' '}
+            {age(endedAt(pr), d.now)} ago
+          </Text>
+        )}
       </Box>
 
       {Section(
@@ -179,29 +225,30 @@ export const deepView = (ui: UI, d: PaneData, hs: Handlers, pr: Pr) => {
         ),
       )}
 
-      {Section(
-        ui,
-        'Blacksmith',
-        !bs || bs.state === 'loading' ? (
-          <Text dimColor>Loading Blacksmith runs...</Text>
-        ) : bs.state === 'failed' ? (
-          <Text dimColor>Couldn't load Blacksmith runs</Text>
-        ) : bs.runs.length === 0 ? (
-          <Text dimColor>No Blacksmith runs</Text>
-        ) : (
-          <Box flexDirection="column">
-            {bs.runs.map(r => (
-              <Box flexDirection="row" gap={1}>
-                <Text wrap="truncate-end">{r.name}</Text>
-                <Text dimColor>
-                  ran {duration(r.durationSec)}, queued {duration(r.queueSec)}
-                </Text>
-                {r.url && <Link href={r.url}>log</Link>}
-              </Box>
-            ))}
-          </Box>
-        ),
-      )}
+      {isOpen &&
+        Section(
+          ui,
+          'Blacksmith',
+          !bs || bs.state === 'loading' ? (
+            <Text dimColor>Loading Blacksmith runs...</Text>
+          ) : bs.state === 'failed' ? (
+            <Text dimColor>Couldn't load Blacksmith runs</Text>
+          ) : bs.runs.length === 0 ? (
+            <Text dimColor>No Blacksmith runs</Text>
+          ) : (
+            <Box flexDirection="column">
+              {bs.runs.map(r => (
+                <Box flexDirection="row" gap={1}>
+                  <Text wrap="truncate-end">{r.name}</Text>
+                  <Text dimColor>
+                    ran {duration(r.durationSec)}, queued {duration(r.queueSec)}
+                  </Text>
+                  {r.url && <Link href={r.url}>log</Link>}
+                </Box>
+              ))}
+            </Box>
+          ),
+        )}
 
       {Section(
         ui,
@@ -258,7 +305,8 @@ export const deepView = (ui: UI, d: PaneData, hs: Handlers, pr: Pr) => {
         <Text>{sw ? `Session: ${sw.isSelf ? 'this session' : sw.sessionTitle || sw.sessionId}` : 'No session'}</Text>
       </Box>
 
-      {hasApp &&
+      {isOpen &&
+        hasApp &&
         Section(
           ui,
           'Switches',

@@ -1,6 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import { closedSearch } from './fixtures/closed.js'
 import { search } from './fixtures/search.js'
+import { parsePr } from './github.js'
 import { jobs } from './fixtures/jobs.js'
 
 const OPTS = { options: { accounts: 'acct', refreshSeconds: 120 } } as const
@@ -32,8 +34,12 @@ const run = (stdout: string, exitCode = 0) => ({
 })
 const mcpText = (v: unknown) => ({ value: { content: [{ type: 'text', text: JSON.stringify(v) }], isError: false } })
 
+const EMPTY_SEARCH = { data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }
+
 type World = {
   graphql?: () => ReturnType<typeof run>
+  /** Answers the closed-PR search; empty by default. */
+  closed?: () => ReturnType<typeof run>
   /** Answers `get_status` for self; null means no session tools. */
   selfStatus?: unknown
   noApp?: boolean
@@ -49,11 +55,15 @@ type World = {
 
 /** Stands in for the engine: gh, the app's tools, the pane and the clock. */
 const world = (on: any, w: World = {}) => {
-  const calls = { jobs: 0, graphql: 0, mcp: [] as { tool: string; args: any }[], breakMcp: false, toasts: [] as string[], asks: [] as string[] }
+  const calls = { jobs: 0, graphql: 0, closed: 0, mcp: [] as { tool: string; args: any }[], breakMcp: false, toasts: [] as string[], asks: [] as string[] }
   on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
     const a = e.argv
     if (a[1] === 'auth') return run('tok-acct\n')
     if (a[2] === 'user') return run('acct\n')
+    if (a[2] === 'graphql' && a.some(x => x.startsWith('q=is:pr is:closed'))) {
+      calls.closed++
+      return w.closed ? w.closed() : run(JSON.stringify(EMPTY_SEARCH))
+    }
     if (a[2] === 'graphql') {
       calls.graphql++
       return w.graphql ? w.graphql() : run(JSON.stringify(search))
@@ -415,5 +425,145 @@ test('deep view: merge when ready shows the reason and no toggle when unavailabl
   const keys = (await ui.findAll({ type: 'Button' })).map(b => String(b.key))
   expect(keys).not.toContain('sw-autoMerge-acme-co-widgets-101')
   expect(keys).toContain('sw-autoFix-acme-co-widgets-101')
+  await ui.unmount()
+})
+
+const withClosed = { closed: () => run(JSON.stringify(closedSearch)) }
+
+test('list: merged and closed PRs get a second section with badges and ages', OPTS, async ($, on) => {
+  world(on, withClosed)
+  await start($)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await ui.find({ type: 'Text', text: 'Merged and closed · last 7 days' }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: 'Open' }))?.text).toBe('Open')
+    expect((await ui.find({ type: 'Text', text: /acme-co\/widgets#99 Fix widget cache/ }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /acme-co\/api#5 Try a new parser/ }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /^Merged$/ }))?.text).toBe('Merged')
+    expect((await ui.find({ type: 'Text', text: /^Closed$/ }))?.text).toBe('Closed')
+    expect((await ui.find({ type: 'Text', text: /merged 3h ago/ }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /closed 2d ago/ }))).toBeDefined()
+    // Open rows first, then the newest merge or close first.
+    const keys = (await rowsOf(ui)).map(b => b.key)
+    expect(keys).toEqual(['row-acme-co-widgets-101', 'row-acme-co-api-7', 'row-acme-co-widgets-99', 'row-acme-co-api-5'])
+    await ui.unmount()
+  }
+})
+
+test('list: the merged and closed section is hidden when there are none', OPTS, async ($, on) => {
+  world(on)
+  await start($)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await rowsOf(ui)).length).toBe(2)
+    expect(await ui.find({ type: 'Text', text: /Merged and closed/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /^Merged$/ })).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
+test('list: only merged PRs and no open ones still says no open pull requests', OPTS, async ($, on) => {
+  world(on, { graphql: () => run(JSON.stringify(EMPTY_SEARCH)), ...withClosed })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /No open pull requests/ }))).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /Merged and closed/ }))).toBeDefined()
+  await ui.unmount()
+})
+
+test('list: a merged-load error shows at the top and the open rows stay', OPTS, async ($, on) => {
+  world(on, { closed: () => run('', 1) })
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.find({ type: 'Text', text: /Couldn't load merged pull requests for acct/ }))).toBeDefined()
+  expect((await rowsOf(ui)).length).toBe(2)
+  await ui.unmount()
+})
+
+test('deep view: a merged PR shows when it merged, no switches, no Blacksmith call', OPTS, async ($, on) => {
+  const calls = world(on, withClosed)
+  await start($)
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await ui.press({ key: 'row-acme-co-widgets-99' })
+    expect((await ui.find({ type: 'Text', text: /Merged 3h ago/ }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /Fix widget cache/ }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /Session:|No session/ }))).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Switches' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: 'Blacksmith' })).toBeUndefined()
+    expect((await ui.findAll({ type: 'Button' })).filter(b => String(b.key).startsWith('sw-'))).toEqual([])
+    expect((await ui.find({ type: 'Link', text: /Open on GitHub/ }))).toBeDefined()
+    await ui.press({ key: 'back' })
+    await ui.unmount()
+  }
+  expect(calls.jobs).toBe(0)
+})
+
+test('deep view: a closed PR says it closed without merging', OPTS, async ($, on) => {
+  const calls = world(on, withClosed)
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'row-acme-co-api-5' })
+  expect((await ui.find({ type: 'Text', text: /Closed without merging 2d ago/ }))).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Switches' })).toBeUndefined()
+  expect(calls.jobs).toBe(0)
+  await ui.unmount()
+})
+
+test('deep view: a refresh with a merged PR open looks up no Blacksmith', OPTS, async ($, on) => {
+  const calls = world(on, withClosed)
+  await start($)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'row-acme-co-widgets-99' })
+  await ui.press({ key: 'refresh' })
+  expect(calls.jobs).toBe(0)
+  expect((await ui.find({ type: 'Text', text: /Merged 3h ago/ }))).toBeDefined()
+  await ui.unmount()
+})
+
+test('strip: merged and closed PRs get no cell', OPTS, async ($, on) => {
+  world(on, withClosed)
+  await start($)
+  const ui = await $.ui.mount({ ...STRIP, surface: 'desktop' })
+  const cells = await ui.findAll({ type: 'Text', in: 'strip' } as any)
+  expect(cells.map(c => c.text)).toEqual(['✗101•', '○7'])
+  await ui.unmount()
+})
+
+test('strip: nothing when only merged PRs exist', OPTS, async ($, on) => {
+  world(on, { graphql: () => run(JSON.stringify(EMPTY_SEARCH)), ...withClosed })
+  await start($)
+  const ui = await $.ui.mount({ ...STRIP, surface: 'desktop' })
+  expect(await ui.find({ type: 'Client' } as any)).toBeUndefined()
+  await ui.unmount()
+})
+
+test('shared cache: an entry from before merged tracking is ignored', OPTS, async ($, on) => {
+  const old = {
+    accountsKey: 'acct',
+    at: NOW - 1_000,
+    prs: (search.data.search.nodes as any[]).map(n => ({ key: `${n.repository.nameWithOwner}#${n.number}`, number: n.number })),
+    errors: [],
+  }
+  const calls = world(on, { store: new Map<string, unknown>([['cache', old]]) })
+  await start($)
+  expect(calls.graphql).toBe(1)
+  expect(calls.closed).toBe(1)
+})
+
+test('shared cache: a current entry is reused with its merged PRs', OPTS, async ($, on) => {
+  const current = {
+    version: 2,
+    accountsKey: 'acct',
+    at: NOW - 1_000,
+    prs: [...(search.data.search.nodes as unknown[]), ...closedSearch.data.search.nodes].map(parsePr),
+    errors: [],
+  }
+  const calls = world(on, { store: new Map<string, unknown>([['cache', current]]) })
+  await start($)
+  expect(calls.graphql).toBe(0)
+  expect(calls.closed).toBe(0)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await rowsOf(ui)).length).toBe(4)
   await ui.unmount()
 })

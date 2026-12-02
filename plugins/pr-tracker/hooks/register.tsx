@@ -15,7 +15,7 @@ const TITLE = 'Pull requests'
 const CACHE_KEY = 'cache'
 
 // Change a tag when that value's fields change: it declines what an earlier version stored.
-const prsAtom = atom({ plugin: 'pr-tracker', key: 'prs' } as const, [], { shape: 'prs-1' })
+const prsAtom = atom({ plugin: 'pr-tracker', key: 'prs' } as const, [], { shape: 'prs-2' })
 const errorsAtom = atom({ plugin: 'pr-tracker', key: 'errors' } as const, [], { shape: 'errors-1' })
 const selectedAtom = atom({ plugin: 'pr-tracker', key: 'selected' } as const, null, { shape: 'selected-1' })
 const switchesAtom = atom({ plugin: 'pr-tracker', key: 'switches' } as const, {}, { shape: 'switches-1' })
@@ -54,7 +54,7 @@ type Ctx = { accounts: string[]; refreshMs: number; inFlight: Promise<void> | nu
 // A PR's Blacksmith runs, fetched once per refresh, when its deep view opens.
 async function loadBlacksmith($: Engine, ctx: Ctx, key: string): Promise<void> {
   const pr = (await read($, prsAtom)).find(p => p.key === key)
-  if (!pr) return
+  if (!pr || pr.state !== 'open') return
   let at = 0
   let isNew = false
   await update($, blacksmithAtom, cache => {
@@ -77,11 +77,14 @@ async function loadBlacksmith($: Engine, ctx: Ctx, key: string): Promise<void> {
   await update($, blacksmithAtom, cache => (cache.at === at ? { at, byPr: { ...cache.byPr, [key]: entry } } : cache))
 }
 
-type Cache = { accountsKey: string; at: number; prs: Pr[]; errors: string[] }
+// Change the version when Pr's fields change: an entry from an earlier one is ignored.
+const CACHE_VERSION = 2
+
+type Cache = { version: number; accountsKey: string; at: number; prs: Pr[]; errors: string[] }
 
 const isCache = (v: unknown): v is Cache => {
   const c = v as Partial<Cache> | null
-  return !!c && typeof c.accountsKey === 'string' && typeof c.at === 'number' && Array.isArray(c.prs) && Array.isArray(c.errors)
+  return !!c && c.version === CACHE_VERSION && typeof c.accountsKey === 'string' && typeof c.at === 'number' && Array.isArray(c.prs) && Array.isArray(c.errors)
 }
 
 // One GitHub fetch is shared by every session on this machine through the store.
@@ -93,8 +96,8 @@ async function fetchShared($: Engine, ctx: Ctx, force: boolean, maxAgeMs: number
       return cached
     }
   }
-  const res = await fetchPrs(gh($), ctx.accounts)
-  const fresh: Cache = { accountsKey, at: now, prs: res.prs, errors: res.errors }
+  const res = await fetchPrs(gh($), ctx.accounts, now)
+  const fresh: Cache = { version: CACHE_VERSION, accountsKey, at: now, prs: res.prs, errors: res.errors }
   await $.store.set(CACHE_KEY, fresh)
   return fresh
 }
@@ -230,7 +233,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     if (accounts.length === 0 || (e.surface !== 'terminal' && e.surface !== 'desktop')) return next(e)
-    const prs = byActivity(await read($, prsAtom))
+    const prs = byActivity((await read($, prsAtom)).filter(p => p.state === 'open'))
     const cells: StripCell[] = []
     let width = 0
     for (const pr of prs) {
