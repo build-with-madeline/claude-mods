@@ -87,7 +87,7 @@ test('save, load and clear the current pick', async () => {
 })
 
 test('a corrupt stored value reads as nothing and does not throw', async () => {
-  const corrupt = [42, 'plaid', { hex: 'pink', scene: 'snow' }, { hex: '#336699', scene: 'rain' }, null, []]
+  const corrupt = [42, 'plaid', { hex: 'pink', scene: 'snow' }, { hex: '#336699', scene: 'volcano' }, null, []]
 
   for (const current of corrupt) {
     const $ = memory({ current, presets: 'nope' })

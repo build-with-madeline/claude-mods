@@ -1,4 +1,26 @@
-export type SceneChoice = 'none' | 'petals' | 'lights' | 'snow'
+/** A scene in the library. `hooks/scenes.ts` lists them in picker order. */
+export type SceneName =
+  | 'petals'
+  | 'snow'
+  | 'lights'
+  | 'fireflies'
+  | 'aurora'
+  | 'rain'
+  | 'bubbles'
+  | 'starfield'
+  | 'shooting-stars'
+  | 'leaves'
+  | 'waves'
+  | 'clouds'
+  | 'lava'
+  | 'confetti'
+  | 'hearts'
+  | 'sparkles'
+  | 'dandelions'
+  | 'constellations'
+
+/** A scene from the library, or none. */
+export type SceneChoice = SceneName | 'none'
 
 /** One color and a scene: everything a look is built from. */
 export type ThemePick = { hex: string; scene: SceneChoice }

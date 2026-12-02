@@ -105,7 +105,69 @@ function motif(scene: SceneName, x: number, y: number, part: Part): string {
     }
   }
 
+  body += MARKS[scene]?.(x, y, part.motif) ?? ''
+
   return `<g class="motif">${body}</g>`
+}
+
+type Spot = [number, number, number]
+
+const circles = (x: number, y: number, spots: Spot[], paint: string) =>
+  spots.map(([dx, dy, r]) => `<circle cx="${x + dx}" cy="${y + dy}" r="${r}" ${paint}/>`).join('')
+
+const star4 = (px: number, py: number, s: number, fill: string) =>
+  `<path d="M${px} ${py - s}Q${px} ${py} ${px + s} ${py}Q${px} ${py} ${px} ${py + s}Q${px} ${py} ${px - s} ${py}Q${px} ${py} ${px} ${py - s}Z" fill="${fill}"/>`
+
+const heart = (cx: number, cy: number, s: number, fill: string) =>
+  `<path d="M${cx} ${cy + s}C${cx - s * 1.6} ${cy} ${cx - s * 0.7} ${cy - s * 1.2} ${cx} ${cy - s * 0.4}` +
+  `C${cx + s * 0.7} ${cy - s * 1.2} ${cx + s * 1.6} ${cy} ${cx} ${cy + s}Z" fill="${fill}"/>`
+
+const tilted = (tag: string, x: number, y: number, spots: Spot[], size: (cx: number, cy: number) => string, fill: string) =>
+  spots
+    .map(([dx, dy, turn]) => `<${tag} ${size(x + dx, y + dy)} fill="${fill}" transform="rotate(${turn} ${x + dx} ${y + dy})"/>`)
+    .join('')
+
+// Small still marks for the rest of the scene library, each about 66 by 26.
+const MARKS: Partial<Record<SceneName, (x: number, y: number, fill: string) => string>> = {
+  fireflies: (x, y, fill) =>
+    circles(x, y, [[4, 18, 6], [38, 20, 6]], `fill="${fill}" fill-opacity="0.25"`) +
+    circles(x, y, [[4, 18, 2.5], [22, 6, 2], [38, 20, 2.5], [58, 10, 2]], `fill="${fill}"`),
+  aurora: (x, y, fill) =>
+    `<path d="M${x - 2} ${y + 18}C${x + 18} ${y + 4} ${x + 40} ${y + 26} ${x + 66} ${y + 10}" stroke="${fill}" stroke-width="6" stroke-opacity="0.6" fill="none"/>`,
+  rain: (x, y, fill) =>
+    [0, 14, 28, 42, 56].map((dx, i) => `<path d="M${x + dx + 4} ${y + (i % 2) * 6}l-3 14" stroke="${fill}" stroke-width="1.5"/>`).join(''),
+  bubbles: (x, y, fill) => circles(x, y, [[6, 16, 5], [26, 6, 4], [44, 18, 6], [60, 6, 3]], `stroke="${fill}" stroke-width="1.2" fill="none"`),
+  starfield: (x, y, fill) => circles(x, y, [[2, 4, 1.5], [14, 20, 1], [26, 8, 2], [40, 24, 1.2], [52, 2, 1.5], [62, 16, 1]], `fill="${fill}"`),
+  'shooting-stars': (x, y, fill) =>
+    `<path d="M${x + 6} ${y + 2}L${x + 50} ${y + 20}" stroke="${fill}" stroke-width="1.5" stroke-opacity="0.7"/>` +
+    circles(x, y, [[50, 20, 2.5], [14, 22, 1.2], [62, 4, 1.2]], `fill="${fill}"`),
+  leaves: (x, y, fill) =>
+    tilted('ellipse', x, y, [[4, 10, 30], [26, 2, -40], [44, 16, 70], [60, 4, -10]], (cx, cy) => `cx="${cx}" cy="${cy}" rx="7" ry="3"`, fill),
+  waves: (x, y, fill) =>
+    `<path d="M${x - 2} ${y + 14}q8 -8 16 0t16 0t16 0t16 0" stroke="${fill}" stroke-width="2.5" fill="none"/>` +
+    `<path d="M${x + 6} ${y + 24}q8 -8 16 0t16 0t16 0" stroke="${fill}" stroke-width="2" stroke-opacity="0.6" fill="none"/>`,
+  clouds: (x, y, fill) =>
+    circles(x, y, [[14, 16, 8], [26, 10, 10], [38, 16, 8]], `fill="${fill}"`) +
+    `<rect x="${x + 6}" y="${y + 16}" width="40" height="8" rx="4" fill="${fill}"/>`,
+  lava: (x, y, fill) => circles(x, y, [[10, 16, 9], [36, 8, 7], [56, 20, 5]], `fill="${fill}" fill-opacity="0.7"`),
+  confetti: (x, y, fill) =>
+    tilted('rect', x, y, [[4, 4, 20], [20, 16, -30], [36, 2, 60], [50, 18, 10], [62, 6, -50]], (cx, cy) => `x="${cx}" y="${cy}" width="4" height="8"`, fill),
+  hearts: (x, y, fill) => heart(x + 8, y + 14, 6, fill) + heart(x + 30, y + 6, 4, fill) + heart(x + 50, y + 16, 5, fill),
+  sparkles: (x, y, fill) => star4(x + 8, y + 12, 7, fill) + star4(x + 32, y + 6, 5, fill) + star4(x + 54, y + 16, 8, fill),
+  dandelions: (x, y, fill) =>
+    [[10, 12], [40, 6]]
+      .map(([dx = 0, dy = 0]) => {
+        const [px, py] = [x + dx, y + dy]
+        const rays = [-60, -30, 0, 30, 60]
+          .map(a => `M${px} ${py}l${(Math.sin((a * Math.PI) / 180) * 8).toFixed(1)} ${(-Math.cos((a * Math.PI) / 180) * 8).toFixed(1)}`)
+          .join('')
+
+        return `<path d="${rays}M${px} ${py}v10" stroke="${fill}" stroke-width="1.2" fill="none"/>`
+      })
+      .join(''),
+  constellations: (x, y, fill) =>
+    `<path d="M${x + 2} ${y + 20}L${x + 18} ${y + 6}L${x + 36} ${y + 14}L${x + 60} ${y + 2}" stroke="${fill}" stroke-width="1" stroke-opacity="0.6" fill="none"/>` +
+    circles(x, y, [[2, 20, 2], [18, 6, 2.5], [36, 14, 2], [60, 2, 2.5]], `fill="${fill}"`),
 }
 
 function frame(left: number, top: number, part: Part, scene: SceneName | 'none'): string {

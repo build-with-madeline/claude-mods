@@ -1,15 +1,14 @@
 import type { EngineInterface } from 'claude-code'
 
 import { normalizeHex } from './palette.js'
-import type { SceneName } from './scenes.js'
+import type { SceneChoice, ThemePick } from '../types/index.js'
+import { SCENE_NAMES } from './scenes.js'
 
 // What is picked now and the saved presets, kept in the plugin's store under
 // `current` and `presets`. Built-in presets live here in code, never in the
 // store, so they can't be deleted or overwritten.
 
-export type SceneChoice = SceneName | 'none'
-
-export type ThemePick = { hex: string; scene: SceneChoice }
+export type { SceneChoice, ThemePick }
 
 export type Preset = { name: string; hex: string; scene: SceneChoice; builtIn: boolean }
 
@@ -19,7 +18,7 @@ const CURRENT = 'current'
 const PRESETS = 'presets'
 // 0.1.x kept the scene choice apart, as 'on' or 'off'.
 const LEGACY_SCENE = 'scene'
-const SCENES: readonly SceneChoice[] = ['none', 'petals', 'lights', 'snow']
+const SCENES: readonly SceneChoice[] = ['none', ...SCENE_NAMES]
 // `/themes off` is a command, so no preset may take that name.
 const RESERVED = ['off']
 const MAX_NAME = 40
