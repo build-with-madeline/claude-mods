@@ -223,7 +223,9 @@ async function setPick($: Engine, pick: ThemePick): Promise<void> {
 }
 
 async function openPane($: Engine): Promise<void> {
-  const current = await loadCurrent($)
+  // During a trial the pane starts from the look on screen, not the stored one.
+  const trial = await read($, trialAtom)
+  const current = trial ? trial.pick : await loadCurrent($)
   await setPick($, current ?? FIRST_DRAFT)
   await update($, draftAtom, d => ({ ...d, isNaming: false }))
   await setMessage($, null)

@@ -629,6 +629,21 @@ test('a clear by someone else during a trial drops the revert', { plugins: [OTHE
   await ui.unmount()
 })
 
+test('opening the pane during a trial starts from the look being tried', async ($, on) => {
+  mock.clock(on)
+  await start($, on, { store: { current: CHERRY } })
+  const ui = await pane($)
+  await ui.press({ key: 'swatch-winter' })
+  await ui.press({ key: 'try' })
+  await ui.unmount()
+  const again = await pane($)
+
+  expect((await again.find({ key: 'hex' }))?.props.value).toBe(WINTER.hex)
+  expect((await again.find({ key: 'scene' }))?.props.value).toBe(WINTER.scene)
+  expect(await again.find({ key: 'keep' })).toBeDefined()
+  await again.unmount()
+})
+
 test('Save preset asks for a name, refuses a built-in or empty name, and saves', async ($, on) => {
   const seen = await start($, on)
   const ui = await pane($)
