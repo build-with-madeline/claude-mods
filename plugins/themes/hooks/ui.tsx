@@ -50,6 +50,19 @@ const SCENE_OPTIONS: { value: SceneChoice; label: string }[] = [
 /** Button keys stay to letters, digits and dashes. */
 export const keyOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
+/** Names such as "Sea Blue" and "sea-blue" share a key; later ones get a count. */
+function uniqueKey(key: string, used: Set<string>): string {
+  let unique = key
+
+  for (let n = 2; used.has(unique); n += 1) {
+    unique = `${key}-${n}`
+  }
+
+  used.add(unique)
+
+  return unique
+}
+
 const Swatch = (ui: UI, preset: Preset, key: string, onPress: () => void) => (
   <ui.Button key={key} onPress={onPress}>
     <ui.Text color={preset.hex}>●</ui.Text> {preset.name}
@@ -60,6 +73,7 @@ export function paneView(ui: UI, d: PaneData, hs: Handlers) {
   const { Box, Text, Button, Input, Select, Svg } = ui
   const builtIns = d.presets.filter(preset => preset.builtIn)
   const saved = d.presets.filter(preset => !preset.builtIn)
+  const used = new Set<string>()
 
   return (
     <Box flexDirection="column" gap={1}>
@@ -113,12 +127,16 @@ export function paneView(ui: UI, d: PaneData, hs: Handlers) {
       <Box flexDirection="column">
         <Text bold>Saved presets</Text>
         {saved.length === 0 && <Text dimColor>None yet.</Text>}
-        {saved.map((preset, i) => (
-          <Box flexDirection="row" gap={1}>
-            {Swatch(ui, preset, `load-${i}`, () => hs.load(preset))}
-            <Button key={`delete-${i}`} label="Delete" dimColor onPress={() => hs.remove(preset)} />
-          </Box>
-        ))}
+        {saved.map(preset => {
+          const id = uniqueKey(keyOf(preset.name), used)
+
+          return (
+            <Box key={`row-${id}`} flexDirection="row" gap={1}>
+              {Swatch(ui, preset, `load-${id}`, () => hs.load(preset))}
+              <Button key={`delete-${id}`} label="Delete" dimColor onPress={() => hs.remove(preset)} />
+            </Box>
+          )
+        })}
       </Box>
     </Box>
   )

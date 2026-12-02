@@ -185,7 +185,7 @@ test('the pane shows the preview, swatches, color, scene, buttons and saved pres
   const ui = await pane($)
 
   expect(await previewOf(ui)).toBe(previewSvg(WINTER.hex, WINTER.scene))
-  for (const key of ['swatch-cherry', 'swatch-christmas', 'swatch-winter', 'try', 'apply', 'save', 'off', 'load-0', 'delete-0']) {
+  for (const key of ['swatch-cherry', 'swatch-christmas', 'swatch-winter', 'try', 'apply', 'save', 'off', 'load-ocean', 'delete-ocean']) {
     expect(await ui.find({ key }), key).toBeDefined()
   }
   expect((await ui.find({ key: 'hex' }))?.props.value).toBe('#2c6ba6')
@@ -647,22 +647,46 @@ test('Save preset asks for a name, refuses a built-in or empty name, and saves',
   expect(await ui.find({ type: 'Text', text: 'Saved Ocean.' })).toBeDefined()
   expect(await ui.find({ key: 'name' })).toBeUndefined()
   expect(seen.store.get('presets')).toEqual([{ name: 'Ocean', hex: '#1188aa', scene: 'petals' }])
-  expect((await ui.find({ key: 'load-0' }))?.text).toContain('Ocean')
+  expect((await ui.find({ key: 'load-ocean' }))?.text).toContain('Ocean')
   await ui.unmount()
 })
 
 test('a saved preset loads from the list and deletes with its button', async ($, on) => {
   const seen = await start($, on, { store: { presets: [{ name: 'Ocean', hex: '#1188aa', scene: 'none' }] } })
   const ui = await pane($)
-  await ui.press({ key: 'load-0' })
+  await ui.press({ key: 'load-ocean' })
 
   expect((await ui.find({ key: 'hex' }))?.props.value).toBe('#1188aa')
   expect((await ui.find({ key: 'scene' }))?.props.value).toBe('none')
 
-  await ui.press({ key: 'delete-0' })
-  expect(await ui.find({ key: 'load-0' })).toBeUndefined()
+  await ui.press({ key: 'delete-ocean' })
+  expect(await ui.find({ key: 'load-ocean' })).toBeUndefined()
   expect(seen.store.get('presets')).toEqual([])
   expect(await ui.find({ type: 'Text', text: 'Deleted Ocean.' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('saved preset rows keep their keys by name when one before them is deleted', async ($, on) => {
+  const ocean = { name: 'Ocean', hex: '#1188aa', scene: 'none' }
+  const moss = { name: 'Moss Green', hex: '#4a7a3a', scene: 'none' }
+  await start($, on, { store: { presets: [ocean, moss] } })
+  const ui = await pane($)
+
+  expect(await ui.find({ key: 'row-moss-green' })).toBeDefined()
+  await ui.press({ key: 'delete-ocean' })
+  expect((await ui.find({ key: 'load-moss-green' }))?.text).toContain('Moss Green')
+  expect(await ui.find({ key: 'delete-moss-green' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('saved presets whose names share a key each get their own row', async ($, on) => {
+  const one = { name: 'Sea Blue', hex: '#1188aa', scene: 'none' }
+  const two = { name: 'sea-blue', hex: '#2c6ba6', scene: 'none' }
+  await start($, on, { store: { presets: [one, two] } })
+  const ui = await pane($)
+
+  expect((await ui.find({ key: 'load-sea-blue' }))?.text).toContain('Sea Blue')
+  expect((await ui.find({ key: 'load-sea-blue-2' }))?.text).toContain('sea-blue')
   await ui.unmount()
 })
 
