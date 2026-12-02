@@ -32,6 +32,7 @@ const FIRST_DRAFT: Draft = { hex: '#c93a6b', scene: 'petals', isNaming: false }
 
 // Change a tag when that value's fields change: it declines what an earlier version stored.
 const draftAtom = atom({ plugin: 'themes', key: 'draft' } as const, FIRST_DRAFT, { shape: 'draft-1' })
+const fieldAtom = atom({ plugin: 'themes', key: 'field' } as const, FIRST_DRAFT.hex, { shape: 'field-1' })
 const trialAtom = atom({ plugin: 'themes', key: 'trial' } as const, null, { shape: 'trial-1' })
 const messageAtom = atom({ plugin: 'themes', key: 'message' } as const, null, { shape: 'message-1' })
 
@@ -215,9 +216,16 @@ const off = ($: Engine) =>
     return "Back to the app's own look."
   })
 
+// Sets the pick being edited and draws its hex in the color field.
+async function setPick($: Engine, pick: ThemePick): Promise<void> {
+  await update($, draftAtom, d => ({ ...d, ...pickOf(pick) }))
+  await update($, fieldAtom, () => pick.hex)
+}
+
 async function openPane($: Engine): Promise<void> {
   const current = await loadCurrent($)
-  await update($, draftAtom, () => ({ ...(current ?? FIRST_DRAFT), isNaming: false }))
+  await setPick($, current ?? FIRST_DRAFT)
+  await update($, draftAtom, d => ({ ...d, isNaming: false }))
   await setMessage($, null)
   await $.ui.open({ id: PANE, title: TITLE })
 }
@@ -298,6 +306,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const ui = $.ui.resolve(e) as unknown as UI
     const draft = await read($, draftAtom)
+    const field = await read($, fieldAtom)
     const trial = await read($, trialAtom)
     const message = await read($, messageAtom)
     const presets = await listPresets($)
@@ -319,7 +328,19 @@ export const register: Register = on => {
         if (hex === null) {
           run(() => setMessage($, `"${text.trim()}" isn't a hex color. Use one like #c93a6b.`))
         } else {
-          editDraft({ hex })
+          run(async () => {
+            await update($, draftAtom, d => ({ ...d, hex }))
+            await update($, fieldAtom, () => hex)
+            await setMessage($, null)
+          })
+        }
+      },
+      // Live preview while typing: a whole hex redraws it, anything else waits for Enter.
+      typeHex: text => {
+        const hex = normalizeHex(text)
+
+        if (hex !== null) {
+          run(() => update($, draftAtom, d => ({ ...d, hex })))
         }
       },
       setScene: scene => {
@@ -327,7 +348,11 @@ export const register: Register = on => {
           editDraft({ scene: scene as Draft['scene'] })
         }
       },
-      load: (preset: Preset) => editDraft({ hex: preset.hex, scene: preset.scene }, `${preset.name} loaded.`),
+      load: (preset: Preset) =>
+        run(async () => {
+          await setPick($, preset)
+          await setMessage($, `${preset.name} loaded.`)
+        }),
       tryIt: () => run(() => tryIt($)),
       keep: () => run(() => keep($)),
       undo: () => run(() => undo($)),
@@ -360,7 +385,7 @@ export const register: Register = on => {
 
     return paneView(
       ui,
-      { draft, trial, message, presets, preview, accent: look.accent, nudged: look.nudged },
+      { draft, field, trial, message, presets, preview, accent: look.accent, nudged: look.nudged },
       handlers,
     )
   })

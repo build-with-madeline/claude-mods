@@ -235,6 +235,28 @@ test('a bad hex says why and leaves the preview as it was', async ($, on) => {
   await ui.unmount()
 })
 
+test('typing a valid hex redraws the preview at once; a partial one waits quietly for Enter', async ($, on) => {
+  const seen = await start($, on)
+  const ui = await pane($)
+  await ui.input({ key: 'hex', text: '#2c6ba6', kind: 'change' })
+
+  expect(await previewOf(ui)).toBe(previewSvg('#2c6ba6', 'petals'))
+  expect(await ui.find({ type: 'Text', text: /isn't a hex color/ })).toBeUndefined()
+  // The field keeps what the person typed: the pane draws no other value under them.
+  expect((await ui.find({ key: 'hex' }))?.props.value).toBe('#c93a6b')
+
+  await ui.input({ key: 'hex', text: '#2c6ba', kind: 'change' })
+  expect(await previewOf(ui)).toBe(previewSvg('#2c6ba6', 'petals'))
+  expect(await ui.find({ type: 'Text', text: /isn't a hex color/ })).toBeUndefined()
+
+  await ui.press({ key: 'apply' })
+  expect(seen.sets.at(-1)).toEqual(argsOf({ hex: '#2c6ba6', scene: 'petals' }))
+
+  await ui.input({ key: 'hex', text: '#2c6ba' })
+  expect(await ui.find({ type: 'Text', text: /isn't a hex color/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('a scene pick redraws the preview', async ($, on) => {
   await start($, on)
   const ui = await pane($)

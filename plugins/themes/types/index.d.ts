@@ -21,6 +21,8 @@ declare module 'claude-code' {
   interface PluginState {
     themes: {
       draft: Shaped<Draft>
+      /** The text drawn in the color field. It changes only when the pane sets it, never under typing. */
+      field: Shaped<string>
       trial: Shaped<Trial | null>
       message: Shaped<string | null>
     }

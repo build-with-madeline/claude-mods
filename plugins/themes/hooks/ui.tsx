@@ -10,6 +10,7 @@ export type UI = Pick<Elements['desktop'], 'Box' | 'Text' | 'Button' | 'Input' |
 
 export type Handlers = {
   setHex: (text: string) => void
+  typeHex: (text: string) => void
   setScene: (scene: string) => void
   load: (preset: Preset) => void
   tryIt: () => void
@@ -25,6 +26,8 @@ export type Handlers = {
 
 export type PaneData = {
   draft: Draft
+  /** The text the color field is drawn with. */
+  field: string
   trial: Trial | null
   message: string | null
   presets: readonly Preset[]
@@ -70,7 +73,15 @@ export function paneView(ui: UI, d: PaneData, hs: Handlers) {
       <Box flexDirection="row" gap={1}>
         {builtIns.map(preset => Swatch(ui, preset, `swatch-${keyOf(preset.name)}`, () => hs.load(preset)))}
       </Box>
-      <Input key="hex" label="Color" value={d.draft.hex} placeholder="#c93a6b" submitLabel="preview" onSubmit={hs.setHex} />
+      <Input
+        key="hex"
+        label="Color"
+        value={d.field}
+        placeholder="#c93a6b"
+        submitLabel="preview"
+        onInput={hs.typeHex}
+        onSubmit={hs.setHex}
+      />
       <Select key="scene" label="Scene" options={SCENE_OPTIONS} value={d.draft.scene} onSelect={hs.setScene} />
 
       <Box flexDirection="row" gap={1}>
