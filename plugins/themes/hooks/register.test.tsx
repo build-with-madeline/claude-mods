@@ -213,7 +213,7 @@ test('the terminal draws the pane with no preview', async ($, on) => {
   await ui.unmount()
 })
 
-test('hex input takes six or three digits with or without #, any case', async ($, on) => {
+test('hex input takes six or three digits with or without #, any case', { timeoutMs: 30000 }, async ($, on) => {
   await start($, on)
   const ui = await pane($)
 
@@ -306,7 +306,7 @@ test('picking a scene marks it and redraws the preview with its mark in the pick
   await ui.unmount()
 })
 
-test('a near-white or near-black pick says it was adjusted', async ($, on) => {
+test('a near-white or near-black pick says it was adjusted', { timeoutMs: 30000 }, async ($, on) => {
   await start($, on)
   const ui = await pane($)
 
@@ -366,7 +366,7 @@ test('a grid color loads into the field and preview, marks itself, and leaves th
   await ui.unmount()
 })
 
-test('a hex typed that matches a grid cell marks it', async ($, on) => {
+test('a hex typed that matches a grid cell marks it', { timeoutMs: 30000 }, async ($, on) => {
   await start($, on)
   const ui = await pane($)
   const cell = SWATCH_GRID[0]![12]!

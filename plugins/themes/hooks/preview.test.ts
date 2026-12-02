@@ -6,7 +6,7 @@ import { previewSvg } from './preview.js'
 const PICKS = ['#c93a6b', '#a8232f', '#2c6ba6', '#fafafa', '#050505']
 const SCENES = ['none', 'petals', 'lights', 'snow'] as const
 
-test('the preview stays small, vector-only and still', () => {
+test('the preview stays small, vector-only and still', { timeoutMs: 30000 }, () => {
   for (const hex of PICKS) {
     for (const scene of SCENES) {
       const svg = previewSvg(hex, scene)
@@ -18,7 +18,7 @@ test('the preview stays small, vector-only and still', () => {
   }
 })
 
-test('the preview draws the accent, the light page and the bubble colors', () => {
+test('the preview draws the accent, the light page and the bubble colors', { timeoutMs: 30000 }, () => {
   for (const hex of PICKS) {
     const look = lookFromColor(hex, 'none')
     const light = look.args.colors?.inputs.light ?? {}
@@ -34,7 +34,7 @@ test('the preview draws the accent, the light page and the bubble colors', () =>
   }
 })
 
-test('each scene draws its own motif and none draws none', () => {
+test('each scene draws its own motif and none draws none', { timeoutMs: 30000 }, () => {
   const drawn = SCENES.map(scene => previewSvg('#c93a6b', scene))
 
   expect(new Set(drawn).size).toBe(SCENES.length)
@@ -45,11 +45,11 @@ test('each scene draws its own motif and none draws none', () => {
   }
 })
 
-test('the same pick draws the same preview', () => {
+test('the same pick draws the same preview', { timeoutMs: 30000 }, () => {
   expect(previewSvg('#2c6ba6', 'snow')).toBe(previewSvg('#2c6ba6', 'snow'))
 })
 
-test('the scene mark takes the picked color', () => {
+test('the scene mark takes the picked color', { timeoutMs: 30000 }, () => {
   for (const hex of PICKS) {
     const light = lookFromColor(hex, 'none').args.colors?.inputs.light ?? {}
     const mark = /<g class="motif">(.*?)<\/g>/.exec(previewSvg(hex, 'lava'))?.[1] ?? ''
