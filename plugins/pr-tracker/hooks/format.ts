@@ -100,6 +100,13 @@ export const needsAttention = (pr: Pr): boolean => {
   })
 }
 
+/**
+ * A PR the author has to act on: CI is failing, or something is waiting
+ * (changes requested, an unresolved thread, or a comment after the last commit).
+ * Groups the list's "Needs you" section.
+ */
+export const needsYou = (pr: Pr): boolean => ciOf(pr) === 'failing' || needsAttention(pr)
+
 const lastActivity = (pr: Pr): number => {
   const times = [pr.createdAt, pr.lastCommitAt, pr.comments[0]?.createdAt]
     .map(t => (t ? Date.parse(t) : NaN))
