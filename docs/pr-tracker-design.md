@@ -13,9 +13,22 @@
 - Click an icon to open the pane on that PR.
 
 ### Side pane, list view
-- One row per open PR, newest activity first.
+- Open section: one row per open PR, newest activity first.
 - Row: repo#number, title, CI icon, review state, open for, Auto-fix badge when on.
 - Click a row to open the deep view.
+
+#### Merged and closed
+- A second section under the open rows: "Merged and closed · last 7 days".
+- One row per PR that merged or was closed without merging in the last 7 days, newest first.
+- Row: a Merged badge (green) or Closed badge (grey), repo#number, title, and how long ago it merged or closed ("merged 3h ago", "closed 2d ago").
+- Click a row to open the deep view.
+- Hidden when there are none.
+- If this part can't load, the open PRs still show, with a line saying merged pull requests couldn't be loaded.
+- Deep view of a merged or closed PR:
+  - The header says "Merged 3h ago" or "Closed without merging 2d ago".
+  - The Session line stays; the switches are hidden.
+  - No Blacksmith section.
+- The icon strip beside the message box shows open PRs only, and so do the Auto-fix badge and the attention dot.
 
 ### Side pane, deep view (one PR)
 - Header: title, repo#number, branch, draft or ready, mergeable or conflicts.
@@ -56,6 +69,7 @@
 ## Data
 - `gh` CLI, run by the mod.
 - PRs authored by the GitHub accounts set at install (one or several), each queried with its own GitHub login.
+- Per account: all open PRs, plus one search for PRs closed or merged in the last 7 days (the 20 most recently updated).
 - The app's own PR status, for each session with a PR: checks, merge state, review decision, Auto-fix and merge switches.
 - Refresh every 2 minutes, plus a refresh button.
 - The mod loads in every session, so the pane is there wherever you are.
