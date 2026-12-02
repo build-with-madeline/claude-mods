@@ -1,0 +1,20 @@
+{
+  "name": "pr-tracker",
+  "version": "0.1.0",
+  "description": "Open pull requests beside the chat: CI, reviews, Greptile and Blacksmith at a glance.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "accounts": {
+      "type": "string",
+      "title": "GitHub accounts",
+      "description": "Comma-separated GitHub logins whose open pull requests to show. Each must be signed in to gh.",
+      "required": false
+    },
+    "refreshSeconds": {
+      "type": "number",
+      "title": "Refresh seconds",
+      "description": "How often to reload pull requests.",
+      "default": 120
+    }
+  }
+}

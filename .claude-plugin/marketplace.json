@@ -1,0 +1,19 @@
+{
+  "name": "claude-mods",
+  "owner": {
+    "name": "build-with-madeline"
+  },
+  "plugins": [
+    {
+      "name": "pr-tracker",
+      "source": "./plugins/pr-tracker",
+      "description": "Open pull requests beside the chat: CI, reviews, Greptile and Blacksmith at a glance."
+    },
+    {
+      "name": "themes",
+      "source": "./plugins/themes",
+      "description": "Cherry blossom, Christmas and winter looks for the Claude desktop and mobile apps, picked with /themes."
+    }
+  ],
+  "description": "Two mods for Claude Code: a pull request tracker and a theme pack."
+}
