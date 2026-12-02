@@ -1,6 +1,6 @@
 {
   "name": "pr-tracker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Open pull requests beside the chat: CI, reviews, Greptile and Blacksmith at a glance.",
   "types": "./types/index.d.ts",
   "userConfig": {
