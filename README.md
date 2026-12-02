@@ -23,13 +23,34 @@ Two mods for Claude Code.
 
 - `/themes` opens it.
 - Preview: a small drawing of the app in light and dark, updated as you change the color or scene.
-- Color: a row of presets, or a hex field for any color, such as `#c93a6b`.
-- Scene: none, petals, lights or snow.
+- Color: a grid of 12 hues and a gray column, 5 shades each from light to deep. Press one to preview it. The presets sit in a row below, and a hex field takes any color, such as `#c93a6b`.
+- Scene: press one, or None. The scene moves behind the conversation in your color.
 - Try: puts the look on the app for 20 seconds. Press Keep to keep it, or Undo to go back. With no answer it goes back by itself.
 - Apply: sets the look and remembers it.
 - Save preset: asks for a name and saves the color and scene.
 - Off: back to the app's own look.
 - Saved presets: press one to load it, or Delete beside it.
+
+### Scenes
+
+- Petals
+- Snow
+- String lights
+- Fireflies
+- Aurora
+- Rain
+- Bubbles
+- Starfield
+- Shooting stars
+- Leaves
+- Waves
+- Clouds
+- Lava lamp
+- Confetti
+- Hearts
+- Sparkles
+- Dandelion seeds
+- Constellations
 
 ### Presets
 

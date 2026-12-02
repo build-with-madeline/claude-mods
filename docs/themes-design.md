@@ -37,10 +37,11 @@
   - Updates as soon as you change the color or scene
   - Changes nothing in the app
 - Color:
+  - A grid of 12 hues from red and a gray column, 5 shades from light to deep. A press loads the color into the pane, not the app.
   - A swatch row of presets
   - A hex field for any color, such as `#c93a6b`
   - An invalid hex leaves the preview as it was and says why
-- Scene: none, petals, lights or snow.
+- Scene: a button for None and each of the 18 scenes, the chosen one marked. The scene draws in the picked color.
 - Buttons:
   - Try: applies the look to the app, then shows Keep and Undo. With no answer in 20 seconds, the app goes back to the theme it had.
   - Apply: sets the look and remembers it.
