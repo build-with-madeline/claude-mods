@@ -396,6 +396,43 @@ test('Try, then /themes off: the revert never sets a theme over it', async ($, o
   await ui.unmount()
 })
 
+const restart = ($: Engine) => $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+test('a reload mid-trial finishes the trial as a revert to the look before it', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = await start($, on, { store: { current: CHERRY } })
+  const ui = await pane($)
+  await ui.press({ key: 'swatch-winter' })
+  await ui.press({ key: 'try' })
+  await ui.unmount()
+  await restart($)
+
+  expect(seen.sets.at(-1)).toEqual(argsOf(CHERRY))
+  expect(seen.clears).toBe(0)
+  expect(seen.store.get('current')).toEqual(CHERRY)
+  const count = seen.sets.length
+  const again = await pane($)
+  expect(await again.find({ key: 'keep' })).toBeUndefined()
+  await clock.advance(60_000)
+  expect(seen.sets.length).toBe(count)
+  await again.unmount()
+})
+
+test('a reload mid-trial with nothing before it clears the tried look', async ($, on) => {
+  mock.clock(on)
+  const seen = await start($, on)
+  const ui = await pane($)
+  await ui.press({ key: 'try' })
+  await ui.unmount()
+  await restart($)
+
+  expect(seen.clears).toBe(1)
+  expect(seen.store.has('current')).toBe(false)
+  const again = await pane($)
+  expect(await again.find({ key: 'keep' })).toBeUndefined()
+  await again.unmount()
+})
+
 test('Save preset asks for a name, refuses a built-in or empty name, and saves', async ($, on) => {
   const seen = await start($, on)
   const ui = await pane($)

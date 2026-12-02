@@ -185,14 +185,20 @@ export const register: Register = on => {
       description: 'Pick a theme color, or apply a preset by name',
       argumentHint: '[preset|off]',
     })
-    // Timers die with the old copy, so a trial from before is over.
-    await stopTrial($)
+    // A trial's revert timer dies with the old copy, but the trial survives in
+    // state. The person's Try asked for a timed return, so finish it as one:
+    // back to the look before it, or cleared if there was none.
+    const trial = await read($, trialAtom)
 
-    // Reapply the stored pick. Never clear here: only a person's ask clears.
-    const current = await loadCurrent($)
+    if (trial) {
+      await revert($, trial)
+    } else {
+      // Reapply the stored pick. Never clear here: only a person's ask clears.
+      const current = await loadCurrent($)
 
-    if (current) {
-      await $.theme.set(argsOf(current))
+      if (current) {
+        await $.theme.set(argsOf(current))
+      }
     }
 
     return next(e)
