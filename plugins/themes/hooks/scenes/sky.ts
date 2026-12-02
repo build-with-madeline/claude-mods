@@ -11,7 +11,7 @@ function wash(paint: Paint, id: string, turn = 0): { defs: string; body: string 
     defs:
       `<radialGradient id="${id}" cx="0.5" cy="0" r="1">` +
       `${paint.stop(ink, 0, 0.5)}${paint.stop(ink, 1, 0)}</radialGradient>`,
-    body: `<g${paint.alpha(0.35, 0.45)}><rect width="${VIEW}" height="${VIEW}" fill="url(#${id})"/></g>`,
+    body: `<g${paint.alpha(0.08, 0.45)}><rect width="${VIEW}" height="${VIEW}" fill="url(#${id})"/></g>`,
   }
 }
 
@@ -37,8 +37,8 @@ export function starfield(hex: string): string {
   const paint = new Paint(hex)
   const motion = new Motion()
   const sky = wash(paint, 'sfw')
-  const dim = paint.ink({ turn: 10, light: 0.55, dark: 0.82, chroma: 0.5 })
-  const bright = paint.ink({ light: 0.5, dark: 0.95, chroma: 0.3 })
+  const dim = paint.ink({ turn: 10, light: 0.45, dark: 0.82, chroma: 0.6 })
+  const bright = paint.ink({ light: 0.4, dark: 0.95, chroma: 0.4 })
   const twinkles = motion.twinkles('st', 8, [6, 12], 0.3, 5)
   const layer = (prefix: string, seed: number, count: number, seconds: number, r: readonly [number, number]) =>
     field({
@@ -58,8 +58,8 @@ export function starfield(hex: string): string {
 
   const body =
     sky.body +
-    `<g${paint.alpha(0.4, 0.55)}><g${paint.paint(dim)}>${layer('sf0', 3, 80, 240, [0.7, 1.4])}</g></g>` +
-    `<g${paint.alpha(0.5, 0.75)}><g${paint.paint(bright)}>${layer('sf1', 9, 36, 160, [1.3, 2.6])}</g></g>`
+    `<g${paint.alpha(0.55, 0.55)}><g${paint.paint(dim)}>${layer('sf0', 3, 80, 240, [0.9, 1.8])}</g></g>` +
+    `<g${paint.alpha(0.7, 0.75)}><g${paint.paint(bright)}>${layer('sf1', 9, 36, 160, [1.6, 3])}</g></g>`
 
   return frame('starfield', paint, motion, body, sky.defs)
 }
@@ -68,8 +68,8 @@ export function shootingStars(hex: string): string {
   const paint = new Paint(hex)
   const motion = new Motion()
   const sky = wash(paint, 'ssw', 15)
-  const dot = paint.ink({ light: 0.55, dark: 0.9, chroma: 0.4 })
-  const trail = paint.ink({ turn: 15, light: 0.55, dark: 0.92, chroma: 0.6 })
+  const dot = paint.ink({ light: 0.42, dark: 0.9, chroma: 0.5 })
+  const trail = paint.ink({ turn: 15, light: 0.45, dark: 0.92, chroma: 0.7 })
   let meteors = ''
 
   // Each meteor crosses once a cycle, then waits unseen. At rest it hangs,
@@ -102,7 +102,7 @@ export function shootingStars(hex: string): string {
     `${paint.stop(trail, 0, 0)}${paint.stop(trail, 1, 0.9)}</linearGradient>`
   const body =
     sky.body +
-    `<g${paint.alpha(0.45, 0.65)}><g${paint.paint(dot)}>${stars(paint, motion, 'sst', 29, 70, [0.7, 1.8])}</g></g>` +
+    `<g${paint.alpha(0.6, 0.65)}><g${paint.paint(dot)}>${stars(paint, motion, 'sst', 29, 70, [0.9, 2])}</g></g>` +
     `<g${paint.alpha(0.55, 0.8)}><g${paint.paint(trail)}>${meteors}</g></g>`
 
   return frame('shooting-stars', paint, motion, body, defs)
@@ -112,8 +112,8 @@ export function constellations(hex: string): string {
   const paint = new Paint(hex)
   const motion = new Motion()
   const sky = wash(paint, 'csw', -15)
-  const dot = paint.ink({ light: 0.5, dark: 0.92, chroma: 0.4 })
-  const line = paint.ink({ turn: -15, light: 0.6, dark: 0.75, chroma: 0.7 })
+  const dot = paint.ink({ light: 0.4, dark: 0.92, chroma: 0.5 })
+  const line = paint.ink({ turn: -15, light: 0.5, dark: 0.75, chroma: 0.7 })
   const rand = rng(53)
   const twinkles = motion.twinkles('cst', 6, [7, 12], 0.35, 54)
   const glows = motion.twinkles('cln', 5, [12, 18], 0.3, 55)
@@ -148,9 +148,9 @@ export function constellations(hex: string): string {
 
   const body =
     sky.body +
-    `<g${paint.alpha(0.35, 0.5)}><g${paint.paint(dot)}>${stars(paint, motion, 'csb', 71, 60, [0.6, 1.3])}</g></g>` +
-    `<g${paint.alpha(0.45, 0.5)}><g${paint.paint(null, line)} stroke-width="1" stroke-linejoin="round">${lines}</g></g>` +
-    `<g${paint.alpha(0.6, 0.85)}><g${paint.paint(dot)}>${figures}</g></g>`
+    `<g${paint.alpha(0.5, 0.5)}><g${paint.paint(dot)}>${stars(paint, motion, 'csb', 71, 60, [0.6, 1.3])}</g></g>` +
+    `<g${paint.alpha(0.5, 0.5)}><g${paint.paint(null, line)} stroke-width="1" stroke-linejoin="round">${lines}</g></g>` +
+    `<g${paint.alpha(0.75, 0.85)}><g${paint.paint(dot)}>${figures}</g></g>`
 
   return frame('constellations', paint, motion, body, sky.defs)
 }
@@ -164,22 +164,24 @@ export function aurora(hex: string): string {
   let bands = ''
 
   turns.forEach((turn, i) => {
-    const ink = paint.ink({ turn, light: 0.7, dark: 0.78 })
+    const ink = paint.ink({ turn, light: 0.66, dark: 0.78 })
     const id = `au${i}`
-    defs += `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${paint.stop(ink, 0, 0)}${paint.stop(ink, 0.7, 0.85)}${paint.stop(ink, 1, 0)}</linearGradient>`
+    // Each ray fades out at its top and glows near its foot.
+    defs += `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${paint.stop(ink, 0, 0)}${paint.stop(ink, 0.75, 0.8)}${paint.stop(ink, 1, 0)}</linearGradient>`
 
-    // A ribbon whose lower edge rolls in long waves, wider than the box so
-    // its ends stay out of sight as it sways.
-    const top = 200 + i * 70
-    const depth = 170 + i * 30
-    const swing = 50 + rand() * 40
-    let edge = `M-300 ${top + depth}`
+    // A curtain of soft vertical rays whose feet follow a long, slow wave.
+    // It runs wider than the box so its ends stay out of sight as it sways.
+    const foot = 380 + i * 70
+    const swing = 40 + rand() * 30
+    const phase = rand() * Math.PI * 2
+    let rays = ''
 
-    for (let x = -300; x < 1300; x += 400) {
-      edge += `C${x + 130} ${n(top + depth - swing)} ${x + 270} ${n(top + depth + swing)} ${x + 400} ${top + depth}`
+    for (let x = -260; x < 1260; x += 20) {
+      const y = foot + Math.sin(x / 260 + phase) * swing
+      const height = between(rand, [110, 240]) * (1 - i * 0.15)
+      rays += `<rect x="${x}" y="${n(y - height)}" width="${n(between(rand, [14, 26]))}" height="${n(height)}" opacity="${n(between(rand, [0.25, 0.9]) * 100) / 100}"/>`
     }
 
-    const ribbon = `${edge}L1300 ${top}C900 ${top - 40} 400 ${top + 40} -300 ${top}Z`
     const sway = motion.keyframes(
       `as${i}`,
       `0%,100%{transform:translateX(0px)}50%{transform:translateX(${i % 2 ? -110 : 110}px)}`,
@@ -187,8 +189,8 @@ export function aurora(hex: string): string {
       'ease-in-out',
       i * 7,
     )
-    const glow = motion.keyframes(`ag${i}`, `0%,100%{opacity:1}50%{opacity:0.55}`, 14 + i * 4, 'ease-in-out', i * 3)
-    bands += `<g class="m ${sway}"><path class="m ${glow}" d="${ribbon}" fill="url(#${id})"/></g>`
+    const glow = motion.keyframes(`ag${i}`, `0%,100%{opacity:1}50%{opacity:0.5}`, 14 + i * 4, 'ease-in-out', i * 3)
+    bands += `<g class="m ${sway}"><g class="m ${glow}" fill="url(#${id})">${rays}</g></g>`
   })
 
   // A few stars that show in dark mode only.
@@ -201,7 +203,7 @@ export function aurora(hex: string): string {
 
   const body =
     `<g${paint.alpha(0, 0.5)}><g${paint.paint(star)}>${dots}</g></g>` +
-    `<g${paint.alpha(0.4, 0.5)}>${bands}</g>`
+    `<g${paint.alpha(0.32, 0.42)}>${bands}</g>`
 
   return frame('aurora', paint, motion, body, defs)
 }
@@ -224,8 +226,8 @@ function cloudShape(rand: () => number, width: number): string {
 export function clouds(hex: string): string {
   const paint = new Paint(hex)
   const motion = new Motion()
-  const far = paint.ink({ turn: 10, light: 0.86, dark: 0.42, chroma: 0.45 })
-  const near = paint.ink({ light: 0.8, dark: 0.5, chroma: 0.5 })
+  const far = paint.ink({ turn: 10, light: 0.82, dark: 0.45, chroma: 0.5 })
+  const near = paint.ink({ light: 0.76, dark: 0.52, chroma: 0.55 })
   const layer = (prefix: string, seed: number, count: number, seconds: number, width: readonly [number, number]) =>
     field({
       motion,
@@ -234,13 +236,14 @@ export function clouds(hex: string): string {
       count,
       seconds,
       toward: 'right',
+      across: [0.1, 0.9],
       sway: { reach: [6, 14], seconds: [14, 22], kinds: 3 },
       part: rand => cloudShape(rand, between(rand, width)),
     })
 
   const body =
-    `<g${paint.alpha(0.55, 0.45)}><g${paint.paint(far)}>${layer('cl0', 12, 6, 220, [120, 190])}</g></g>` +
-    `<g${paint.alpha(0.6, 0.5)}><g${paint.paint(near)}>${layer('cl1', 34, 4, 150, [200, 300])}</g></g>`
+    `<g${paint.alpha(0.2, 0.25)}><g${paint.paint(far)}>${layer('cl0', 12, 6, 220, [120, 190])}</g></g>` +
+    `<g${paint.alpha(0.24, 0.3)}><g${paint.paint(near)}>${layer('cl1', 34, 4, 150, [200, 300])}</g></g>`
 
   return frame('clouds', paint, motion, body)
 }

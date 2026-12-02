@@ -62,11 +62,11 @@ export function petals(hex: string): string {
 export function snow(hex: string): string {
   const paint = new Paint(hex)
   const motion = new Motion()
-  const ink = paint.ink({ light: 0.72, dark: 0.95, chroma: 0.45 })
+  const ink = paint.ink({ light: 0.58, dark: 0.95, chroma: 0.6 })
   const layers = [
-    { count: 34, seconds: 70, r: [1.4, 2.2], alpha: [0.4, 0.45] },
-    { count: 24, seconds: 52, r: [2.2, 3.2], alpha: [0.5, 0.6] },
-    { count: 14, seconds: 38, r: [3.2, 4.6], alpha: [0.55, 0.7] },
+    { count: 34, seconds: 70, r: [2, 3], alpha: [0.6, 0.45] },
+    { count: 24, seconds: 52, r: [3, 4.4], alpha: [0.7, 0.6] },
+    { count: 14, seconds: 38, r: [4.4, 6.2], alpha: [0.8, 0.7] },
   ] as const
   let body = `<g${paint.paint(ink)}>`
 
@@ -93,12 +93,12 @@ export function snow(hex: string): string {
 export function rain(hex: string): string {
   const paint = new Paint(hex)
   const motion = new Motion()
-  const ink = paint.ink({ light: 0.55, dark: 0.82, chroma: 0.5 })
+  const ink = paint.ink({ light: 0.5, dark: 0.82, chroma: 0.5 })
   const slant = -120
   const layers = [
-    { count: 36, seconds: 11, len: [12, 18], width: 1, alpha: [0.22, 0.25] },
-    { count: 28, seconds: 8.5, len: [18, 26], width: 1.3, alpha: [0.3, 0.32] },
-    { count: 18, seconds: 6.5, len: [26, 36], width: 1.6, alpha: [0.36, 0.38] },
+    { count: 36, seconds: 11, len: [12, 18], width: 1.2, alpha: [0.35, 0.32] },
+    { count: 28, seconds: 8.5, len: [18, 26], width: 1.5, alpha: [0.45, 0.4] },
+    { count: 18, seconds: 6.5, len: [26, 36], width: 1.8, alpha: [0.55, 0.48] },
   ] as const
   let body = `<g${paint.paint(null, ink)} stroke-linecap="round">`
 
@@ -194,14 +194,14 @@ export function confetti(hex: string): string {
         motion,
         prefix: `c${i}`,
         seed: 83 + i * 23,
-        count: 9,
+        count: 11,
         seconds: 30 + i * 5,
         toward: 'down',
         slant: i % 2 ? 90 : -90,
         sway: { reach: [20, 60], seconds: [7, 11], kinds: 4 },
         part: (rand, index) => {
-          const w = n(between(rand, [4, 6]))
-          const h = n(between(rand, [8, 12]))
+          const w = n(between(rand, [6, 8]))
+          const h = n(between(rand, [11, 16]))
           const shape =
             index % 3 === 2
               ? `<circle r="${n(w * 0.7)}"/>`
@@ -258,13 +258,13 @@ export function hearts(hex: string): string {
 export function bubbles(hex: string): string {
   const paint = new Paint(hex)
   const motion = new Motion()
-  const rim = paint.ink({ light: 0.6, dark: 0.8, chroma: 0.8 })
+  const rim = paint.ink({ light: 0.55, dark: 0.8, chroma: 0.9 })
   const shine = paint.ink({ turn: 20, light: 0.9, dark: 0.96, chroma: 0.3 })
   let body = ''
 
   DEPTH.forEach((layer, i) => {
     body +=
-      `<g${paint.alpha(layer.alpha[0], layer.alpha[1])}>` +
+      `<g${paint.alpha(n(layer.alpha[0] + 0.15), n(layer.alpha[1] + 0.2))}>` +
       field({
         motion,
         prefix: `b${i}`,
@@ -308,12 +308,12 @@ function seedShape(size: number, turn: number): string {
 export function dandelions(hex: string): string {
   const paint = new Paint(hex)
   const motion = new Motion()
-  const ink = paint.ink({ turn: 30, light: 0.55, dark: 0.9, chroma: 0.35 })
-  let body = `<g${paint.paint(null, ink)} stroke-linecap="round" stroke-width="0.9">`
+  const ink = paint.ink({ turn: 30, light: 0.45, dark: 0.9, chroma: 0.35 })
+  let body = `<g${paint.paint(null, ink)} stroke-linecap="round" stroke-width="1.3">`
 
   DEPTH.forEach((layer, i) => {
     body +=
-      `<g${paint.alpha(layer.alpha[0], layer.alpha[1] + 0.1)}>` +
+      `<g${paint.alpha(n(layer.alpha[0] + 0.2), n(layer.alpha[1] + 0.15))}>` +
       field({
         motion,
         prefix: `d${i}`,
@@ -324,7 +324,7 @@ export function dandelions(hex: string): string {
         slant: 320,
         sway: { reach: [25, 60], seconds: [9, 15] },
         spin: { seconds: [24, 40] },
-        part: rand => seedShape(n(between(rand, [9, 13]) * between(rand, layer.size)), Math.round((rand() - 0.5) * 60)),
+        part: rand => seedShape(n(between(rand, [13, 19]) * between(rand, layer.size)), Math.round((rand() - 0.5) * 60)),
       }) +
       `</g>`
   })
