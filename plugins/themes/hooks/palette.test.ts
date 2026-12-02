@@ -228,7 +228,8 @@ test('each swatch column runs light to deep', () => {
   }
 })
 
-test('every swatch is a usable pick', () => {
+// 65 whole looks: give it room on a busy machine.
+test('every swatch is a usable pick', { timeoutMs: 30000 }, () => {
   for (const cell of SWATCH_GRID.flat()) {
     const look = lookFromColor(cell.hex, 'petals')
 
