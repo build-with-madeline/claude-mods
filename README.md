@@ -12,10 +12,37 @@ Two mods for Claude Code.
 
 ## themes
 
-- Cherry blossom, Christmas and winter looks for the Claude desktop and mobile apps.
-- Each look has light and dark colors and a slow vector scene.
-- Command: `/themes cherry`, `/themes christmas`, `/themes winter`, `/themes off`.
-- `/themes scene off` keeps the colors and drops the moving scene. `/themes scene on` brings it back.
+- One theme for the Claude desktop and mobile apps, built from one color you pick.
+- The color sets buttons, links, focus rings and selected items in both modes.
+- Light mode gets pale tints of the color for the page and cards, and a deep shade for text. Dark mode keeps the app's own surfaces and text.
+- Your message bubble takes a tint of the color, with light or dark text, whichever reads better.
+- Red, green and amber for errors, success and warnings stay the app's own.
+- A very light or very dark color is adjusted until text is readable. The pane says when.
+
+### The Theme pane
+
+- `/themes` opens it.
+- Preview: a small drawing of the app in light and dark, updated as you change the color or scene.
+- Color: a row of presets, or a hex field for any color, such as `#c93a6b`.
+- Scene: none, petals, lights or snow.
+- Try: puts the look on the app for 20 seconds. Press Keep to keep it, or Undo to go back. With no answer it goes back by itself.
+- Apply: sets the look and remembers it.
+- Save preset: asks for a name and saves the color and scene.
+- Off: back to the app's own look.
+- Saved presets: press one to load it, or Delete beside it.
+
+### Presets
+
+- Built in: Cherry (cherry pink, petals), Christmas (berry red, lights), Winter (frost blue, snow). They can't be deleted or overwritten.
+- Saved presets stay on that machine.
+
+### Commands
+
+- `/themes`: opens the pane
+- `/themes <preset>`: applies a built-in or saved preset by name, such as `/themes winter`
+- `/themes off`: back to the app's own look
+
+A machine that had `cherry`, `christmas` or `winter` set keeps that look as the matching preset. A scene turned off before stays off.
 
 ## Requirements
 

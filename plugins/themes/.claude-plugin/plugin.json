@@ -1,6 +1,6 @@
 {
   "name": "themes",
-  "version": "0.1.0",
-  "description": "Cherry blossom, Christmas and winter looks for the Claude desktop and mobile apps, picked with /themes.",
+  "version": "0.2.0",
+  "description": "One theme for the Claude desktop and mobile apps, built from one color you pick, with a preview pane and presets.",
   "types": "./types/index.d.ts"
 }

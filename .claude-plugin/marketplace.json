@@ -12,8 +12,8 @@
     {
       "name": "themes",
       "source": "./plugins/themes",
-      "description": "Cherry blossom, Christmas and winter looks for the Claude desktop and mobile apps, picked with /themes."
+      "description": "One theme for the Claude desktop and mobile apps, built from one color you pick, with a preview pane and presets."
     }
   ],
-  "description": "Two mods for Claude Code: a pull request tracker and a theme pack."
+  "description": "Two mods for Claude Code: a pull request tracker and a theme picker."
 }
