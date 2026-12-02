@@ -2,11 +2,12 @@ import type { Elements } from 'claude-code'
 
 import type { Draft, SceneChoice, Trial } from '../types/index.js'
 import { SWATCH_GRID, contrast } from './palette.js'
+import { SCENE_LABELS, SCENE_NAMES } from './scenes.js'
 import type { SwatchCell } from './palette.js'
 import type { Preset } from './presets.js'
 
 /** The elements the pane draws with. `Svg` is missing on the terminal. */
-export type UI = Pick<Elements['desktop'], 'Box' | 'Text' | 'Button' | 'Input' | 'Select'> & {
+export type UI = Pick<Elements['desktop'], 'Box' | 'Text' | 'Button' | 'Input'> & {
   Svg?: Elements['desktop']['Svg']
 }
 
@@ -46,9 +47,7 @@ export const TRY_SECONDS = 20
 
 const SCENE_OPTIONS: { value: SceneChoice; label: string }[] = [
   { value: 'none', label: 'None' },
-  { value: 'petals', label: 'Petals' },
-  { value: 'lights', label: 'Lights' },
-  { value: 'snow', label: 'Snow' },
+  ...SCENE_NAMES.map(name => ({ value: name, label: SCENE_LABELS[name] })),
 ]
 
 /** Button keys stay to letters, digits and dashes. */
@@ -90,7 +89,7 @@ function ColorCell(ui: UI, cell: SwatchCell, isChosen: boolean, onPress: () => v
 }
 
 export function paneView(ui: UI, d: PaneData, hs: Handlers) {
-  const { Box, Text, Button, Input, Select, Svg } = ui
+  const { Box, Text, Button, Input, Svg } = ui
   const builtIns = d.presets.filter(preset => preset.builtIn)
   const saved = d.presets.filter(preset => !preset.builtIn)
   const used = new Set<string>()
@@ -123,7 +122,20 @@ export function paneView(ui: UI, d: PaneData, hs: Handlers) {
         onInput={hs.typeHex}
         onSubmit={hs.setHex}
       />
-      <Select key="scene" label="Scene" options={SCENE_OPTIONS} value={d.draft.scene} onSelect={hs.setScene} />
+      <Box key="scenes" flexDirection="column">
+        <Text bold>Scene</Text>
+        <Box flexDirection="row" flexWrap="wrap" gap={1}>
+          {SCENE_OPTIONS.map(option =>
+            option.value === d.draft.scene ? (
+              <Button key={`scene-${option.value}`} label={`${option.label}, selected`} onPress={() => hs.setScene(option.value)}>
+                <Text bold>✓ {option.label}</Text>
+              </Button>
+            ) : (
+              <Button key={`scene-${option.value}`} label={option.label} dimColor onPress={() => hs.setScene(option.value)} />
+            ),
+          )}
+        </Box>
+      </Box>
 
       <Box flexDirection="row" gap={1}>
         <Button key="try" label="Try" onPress={hs.tryIt} />

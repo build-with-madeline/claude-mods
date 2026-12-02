@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 
 import { SWATCH_GRID, lookFromColor } from './palette.js'
 import { previewSvg } from './preview.js'
-import { SCENES, sceneSvg } from './scenes.js'
+import { SCENE_LABELS, SCENE_NAMES, SCENES, sceneSvg } from './scenes.js'
 
 const PANE = {
   plugin: 'themes',
@@ -108,6 +108,15 @@ const pane = async ($: Engine) => {
   return $.ui.mount({ ...PANE, surface: 'desktop' })
 }
 
+/** The scene whose button is marked selected, or undefined. */
+const chosenScene = async (ui: any) => {
+  const marked = (await ui.findAll({ type: 'Button' })).filter(
+    (b: any) => b.key?.startsWith('scene-') && String(b.props.label).endsWith(', selected'),
+  )
+
+  return marked.length === 1 ? (marked[0].key as string).slice('scene-'.length) : undefined
+}
+
 const previewOf = async (ui: any) => (await ui.find({ type: 'Svg' }))?.props.source as string | undefined
 
 test('/themes opens the Theme pane on desktop', async ($, on) => {
@@ -189,7 +198,7 @@ test('the pane shows the preview, swatches, color, scene, buttons and saved pres
     expect(await ui.find({ key }), key).toBeDefined()
   }
   expect((await ui.find({ key: 'hex' }))?.props.value).toBe('#2c6ba6')
-  expect((await ui.find({ key: 'scene' }))?.props.value).toBe('snow')
+  expect(await chosenScene(ui)).toBe('snow')
   expect(await ui.find({ type: 'Text', text: 'Saved presets' })).toBeDefined()
   expect(await ui.find({ key: 'keep' })).toBeUndefined()
   await ui.unmount()
@@ -260,9 +269,40 @@ test('typing a valid hex redraws the preview at once; a partial one waits quietl
 test('a scene pick redraws the preview', async ($, on) => {
   await start($, on)
   const ui = await pane($)
-  await ui.select({ key: 'scene', value: 'snow' })
+  await ui.press({ key: 'scene-snow' })
 
   expect(await previewOf(ui)).toBe(previewSvg('#c93a6b', 'snow'))
+  await ui.unmount()
+})
+
+test('the scene picker shows None and every scene by its label, the chosen one marked', async ($, on) => {
+  await start($, on)
+  const ui = await pane($)
+
+  expect((await ui.find({ key: 'scene-none' }))?.props.label).toBe('None')
+  for (const name of SCENE_NAMES) {
+    expect((await ui.find({ key: `scene-${name}` }))?.text, name).toContain(SCENE_LABELS[name])
+  }
+  expect(await chosenScene(ui)).toBe('petals')
+  expect((await ui.find({ key: 'scene-petals' }))?.props.label).toBe('Petals, selected')
+  await ui.unmount()
+})
+
+test('picking a scene marks it and redraws the preview with its mark in the picked color', async ($, on) => {
+  const seen = await start($, on)
+  const ui = await pane($)
+  await ui.press({ key: 'color-blue-4' })
+
+  for (const name of ['lava', 'shooting-stars', 'none'] as const) {
+    await ui.press({ key: `scene-${name}` })
+    const preview = await previewOf(ui)
+
+    expect(await chosenScene(ui), name).toBe(name)
+    expect(preview).toBe(previewSvg(SWATCH_GRID[3]![8]!.hex, name))
+    expect(preview!.length).toBeLessThan(40000)
+    expect(preview!.includes('class="motif"'), name).toBe(name !== 'none')
+  }
+  expect(seen.sets).toEqual([])
   await ui.unmount()
 })
 
@@ -286,7 +326,7 @@ test('a swatch loads its preset into the pane without touching the app', async (
   await ui.press({ key: 'swatch-winter' })
 
   expect((await ui.find({ key: 'hex' }))?.props.value).toBe('#2c6ba6')
-  expect((await ui.find({ key: 'scene' }))?.props.value).toBe('snow')
+  expect(await chosenScene(ui)).toBe('snow')
   expect(seen.sets).toEqual([])
   await ui.unmount()
 })
@@ -684,7 +724,7 @@ test('opening the pane during a trial starts from the look being tried', async (
   const again = await pane($)
 
   expect((await again.find({ key: 'hex' }))?.props.value).toBe(WINTER.hex)
-  expect((await again.find({ key: 'scene' }))?.props.value).toBe(WINTER.scene)
+  expect(await chosenScene(again)).toBe(WINTER.scene)
   expect(await again.find({ key: 'keep' })).toBeDefined()
   await again.unmount()
 })
@@ -717,7 +757,7 @@ test('a saved preset loads from the list and deletes with its button', async ($,
   await ui.press({ key: 'load-ocean' })
 
   expect((await ui.find({ key: 'hex' }))?.props.value).toBe('#1188aa')
-  expect((await ui.find({ key: 'scene' }))?.props.value).toBe('none')
+  expect(await chosenScene(ui)).toBe('none')
 
   await ui.press({ key: 'delete-ocean' })
   expect(await ui.find({ key: 'load-ocean' })).toBeUndefined()

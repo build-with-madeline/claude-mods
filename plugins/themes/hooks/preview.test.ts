@@ -48,3 +48,12 @@ test('each scene draws its own motif and none draws none', () => {
 test('the same pick draws the same preview', () => {
   expect(previewSvg('#2c6ba6', 'snow')).toBe(previewSvg('#2c6ba6', 'snow'))
 })
+
+test('the scene mark takes the picked color', () => {
+  for (const hex of PICKS) {
+    const light = lookFromColor(hex, 'none').args.colors?.inputs.light ?? {}
+    const mark = /<g class="motif">(.*?)<\/g>/.exec(previewSvg(hex, 'lava'))?.[1] ?? ''
+
+    expect(mark).toContain(light['role-accent-300'] ?? lookFromColor(hex, 'none').accent)
+  }
+})
