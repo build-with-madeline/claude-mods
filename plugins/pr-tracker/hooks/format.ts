@@ -112,3 +112,22 @@ export const byActivity = (prs: readonly Pr[]): Pr[] => [...prs].sort((a, b) => 
 
 /** One strip cell's text: CI icon, number, and a dot when it needs attention. */
 export const cellText = (pr: Pr): string => `${CI_ICON[ciOf(pr)]}${pr.number}${needsAttention(pr) ? '•' : ''}`
+
+/** When a merged or closed PR ended, as an ISO time; undefined while open. */
+export const endedAt = (pr: Pr): string | undefined => pr.mergedAt ?? pr.closedAt
+
+/** Newest merge or close first. */
+export const byEnded = (prs: readonly Pr[]): Pr[] => {
+  const t = (pr: Pr) => {
+    const v = Date.parse(endedAt(pr) ?? '')
+    return Number.isNaN(v) ? 0 : v
+  }
+  return [...prs].sort((a, b) => t(b) - t(a))
+}
+
+/** "merged 3h ago" or "closed 2d ago"; the word alone when the time is unknown. */
+export const endedLabel = (pr: Pr, now: number): string => {
+  const word = pr.state === 'merged' ? 'merged' : 'closed'
+  const at = endedAt(pr)
+  return at && age(at, now) !== '-' ? `${word} ${age(at, now)} ago` : word
+}

@@ -73,9 +73,17 @@ export type MergeState =
   | 'in_queue'
   | 'unknown'
 
+export type PrState = 'open' | 'merged' | 'closed'
+
 export type Pr = {
   /** `owner/repo#number`, unique across accounts. */
   key: string
+  /** Open, merged, or closed without merging. */
+  state: PrState
+  /** When it merged; set only when `state` is `merged`. */
+  mergedAt?: string
+  /** When it closed or merged; set for merged and closed. */
+  closedAt?: string
   /** `owner/repo`. */
   repo: string
   number: number

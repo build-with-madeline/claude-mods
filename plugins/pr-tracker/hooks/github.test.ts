@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { closedNode, closedSearch, mergedNode } from './fixtures/closed.js'
 import { search } from './fixtures/search.js'
 import { jobs } from './fixtures/jobs.js'
 import { fetchBlacksmith, fetchPrs, parsePr, tokenFor } from './github.js'
@@ -90,6 +91,27 @@ test('parsePr: a draft with conflicts and no checks', () => {
   expect(pr.blacksmith).toEqual([])
 })
 
+test('parsePr: an open PR has state open and no end times', () => {
+  const pr = parsePr(clone(nodes[0]))
+  expect(pr.state).toBe('open')
+  expect(pr.mergedAt).toBeUndefined()
+  expect(pr.closedAt).toBeUndefined()
+})
+
+test('parsePr: a merged PR is merged, with its times', () => {
+  const pr = parsePr(clone(mergedNode))
+  expect(pr.state).toBe('merged')
+  expect(pr.mergedAt).toBe('2026-01-06T07:00:00Z')
+  expect(pr.closedAt).toBe('2026-01-06T07:00:00Z')
+})
+
+test('parsePr: a closed PR that was not merged is closed', () => {
+  const pr = parsePr(clone(closedNode))
+  expect(pr.state).toBe('closed')
+  expect(pr.mergedAt).toBeUndefined()
+  expect(pr.closedAt).toBe('2026-01-04T10:00:00Z')
+})
+
 type Reply = { exitCode: number; stdout: string; stderr: string }
 type Call = { argv: readonly string[]; env?: Record<string, string> }
 const ok = (stdout: string): Reply => ({ exitCode: 0, stdout, stderr: '' })
@@ -113,9 +135,9 @@ test('fetchPrs: one account failing keeps the other account\'s PRs', async () =>
   const out = await fetchPrs($, ['bad-acct', 'good-acct'])
   expect(out.errors).toEqual(["Couldn't sign in to GitHub as bad-acct. Run gh auth login."])
   expect(out.prs.map(p => p.key)).toEqual(['acme-co/widgets#101', 'acme-co/api#7'])
-  const gql = calls.filter(c => c.argv[2] === 'graphql')
+  const gql = calls.filter(c => c.argv[2] === 'graphql' && c.argv.includes('q=is:pr is:open author:good-acct archived:false sort:updated-desc'))
   expect(gql.length).toBe(1)
-  expect(gql[0]?.argv).toContain('q=is:pr is:open author:good-acct archived:false sort:updated-desc')
+  expect(calls.some(c => c.argv.some(a => a.startsWith('q=') && a.includes('author:bad-acct')))).toBe(false)
   expect(JSON.stringify(out)).not.toContain('tok-')
 })
 
@@ -133,6 +155,9 @@ const page = (n: number, hasNextPage: boolean, issueCount: number) => {
   return JSON.stringify(body)
 }
 
+const isClosedSearch = (argv: readonly string[]) => argv.some(a => a.startsWith('q=is:pr is:closed'))
+const emptySearch = { data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }
+
 const signedIn = (answer: (e: Call) => Reply) =>
   host(e => {
     if (e.argv[1] === 'auth') return ok('tok-acct')
@@ -143,6 +168,7 @@ const signedIn = (answer: (e: Call) => Reply) =>
 test('fetchPrs: pages through the search, most recently updated first', async () => {
   const searches: (readonly string[])[] = []
   const $ = signedIn(e => {
+    if (isClosedSearch(e.argv)) return ok(JSON.stringify(emptySearch))
     searches.push(e.argv)
     const cursor = e.argv.find(a => a.startsWith('after='))
     if (cursor === undefined) return ok(page(1, true, 6))
@@ -160,7 +186,8 @@ test('fetchPrs: pages through the search, most recently updated first', async ()
 
 test('fetchPrs: stops at 5 pages and says how many it left out', async () => {
   let n = 0
-  const $ = signedIn(() => {
+  const $ = signedIn(e => {
+    if (isClosedSearch(e.argv)) return ok(JSON.stringify(emptySearch))
     n += 1
     return ok(page(n, true, 57))
   })
@@ -168,6 +195,92 @@ test('fetchPrs: stops at 5 pages and says how many it left out', async () => {
   expect(n).toBe(5)
   expect(out.prs.length).toBe(10)
   expect(out.errors).toEqual(['Showing the 10 most recently updated of 57 open pull requests for acct.'])
+})
+
+const NOW = Date.parse('2026-01-06T10:00:00Z')
+
+test('fetchPrs: the closed search covers the last 7 days, newest update first', async () => {
+  const closed: (readonly string[])[] = []
+  const $ = signedIn(e => {
+    if (isClosedSearch(e.argv)) {
+      closed.push(e.argv)
+      return ok(JSON.stringify(closedSearch))
+    }
+    return ok(JSON.stringify(search))
+  })
+  const out = await fetchPrs($, ['acct'], NOW)
+  expect(closed.length).toBe(1)
+  expect(closed[0]).toContain('q=is:pr is:closed author:acct archived:false closed:>=2025-12-30 sort:updated-desc')
+  expect(closed[0]?.some(a => a.startsWith('after='))).toBe(false)
+  expect(out.errors).toEqual([])
+  expect(out.prs.map(p => [p.key, p.state])).toEqual([
+    ['acme-co/widgets#101', 'open'],
+    ['acme-co/api#7', 'open'],
+    ['acme-co/api#5', 'closed'],
+    ['acme-co/widgets#99', 'merged'],
+  ])
+})
+
+test('fetchPrs: the closed date follows the injected clock, in UTC', async () => {
+  const qs: string[] = []
+  const $ = signedIn(e => {
+    if (isClosedSearch(e.argv)) {
+      qs.push(e.argv.find(a => a.startsWith('q=')) ?? '')
+      return ok(JSON.stringify(emptySearch))
+    }
+    return ok(JSON.stringify(emptySearch))
+  })
+  await fetchPrs($, ['acct'], Date.parse('2026-03-01T00:30:00Z'))
+  expect(qs).toEqual(['q=is:pr is:closed author:acct archived:false closed:>=2026-02-22 sort:updated-desc'])
+})
+
+test('fetchPrs: a failing closed search keeps the open PRs and adds a merged-load error', async () => {
+  const $ = signedIn(e =>
+    isClosedSearch(e.argv) ? { exitCode: 1, stdout: '', stderr: 'HTTP 502 tok-acct' } : ok(JSON.stringify(search)),
+  )
+  const out = await fetchPrs($, ['acct'], NOW)
+  expect(out.prs.map(p => p.key)).toEqual(['acme-co/widgets#101', 'acme-co/api#7'])
+  expect(out.errors).toEqual(["Couldn't load merged pull requests for acct."])
+  expect(JSON.stringify(out)).not.toContain('tok-')
+})
+
+test('fetchPrs: a closed search with no data keeps the open PRs and adds the same error', async () => {
+  const $ = signedIn(e =>
+    isClosedSearch(e.argv) ? ok(JSON.stringify({ data: null, errors: [{ message: 'nope' }] })) : ok(JSON.stringify(search)),
+  )
+  const out = await fetchPrs($, ['acct'], NOW)
+  expect(out.prs.length).toBe(2)
+  expect(out.errors).toEqual(["Couldn't load merged pull requests for acct."])
+})
+
+test('fetchPrs: the open notice stays beside the merged-load error', async () => {
+  const $ = signedIn(e =>
+    isClosedSearch(e.argv) ? { exitCode: 1, stdout: '', stderr: '' } : ok(page(1, false, 57)),
+  )
+  const out = await fetchPrs($, ['acct'], NOW)
+  expect(out.errors).toEqual([
+    'Showing the 2 most recently updated of 57 open pull requests for acct.',
+    "Couldn't load merged pull requests for acct.",
+  ])
+})
+
+test('fetchPrs: a PR in both searches appears once, as open', async () => {
+  const dup = clone(closedSearch) as any
+  dup.data.search.nodes.push(clone(nodes[0]))
+  const $ = signedIn(e => (isClosedSearch(e.argv) ? ok(JSON.stringify(dup)) : ok(JSON.stringify(search))))
+  const out = await fetchPrs($, ['acct'], NOW)
+  expect(out.prs.filter(p => p.key === 'acme-co/widgets#101').map(p => p.state)).toEqual(['open'])
+})
+
+test('fetchPrs: an account that cannot sign in runs no closed search', async () => {
+  let closed = 0
+  const $ = host(e => {
+    if (isClosedSearch(e.argv)) closed++
+    return { exitCode: 1, stdout: '', stderr: '' }
+  })
+  const out = await fetchPrs($, ['acct'], NOW)
+  expect(closed).toBe(0)
+  expect(out.errors).toEqual(["Couldn't sign in to GitHub as acct. Run gh auth login."])
 })
 
 test('fetchPrs: a later search page failing is a load error', async () => {

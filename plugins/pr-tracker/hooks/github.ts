@@ -33,6 +33,10 @@ query($q: String!, $after: String) {
         url
         createdAt
         isDraft
+        state
+        merged
+        mergedAt
+        closedAt
         mergeable
         mergeStateStatus
         isInMergeQueue
@@ -371,6 +375,7 @@ export const parsePr = (node: unknown): Pr => {
 
   const pr: Pr = {
     key: `${repo}#${number}`,
+    state: n.merged === true || n.state === 'MERGED' ? 'merged' : n.state === 'CLOSED' ? 'closed' : 'open',
     repo,
     number,
     title: String(n.title ?? ''),
@@ -389,6 +394,10 @@ export const parsePr = (node: unknown): Pr => {
     comments,
     blacksmith,
   }
+  const mergedAt = str(n.mergedAt)
+  const closedAt = str(n.closedAt)
+  if (pr.state === 'merged' && mergedAt) pr.mergedAt = mergedAt
+  if (pr.state !== 'open' && (closedAt ?? mergedAt)) pr.closedAt = closedAt ?? mergedAt!
   if (reviewRequestedAt) pr.reviewRequestedAt = reviewRequestedAt
   if (greptile) pr.greptile = greptile
   return pr
@@ -461,8 +470,34 @@ export const tokenFor = async (proc: GhHost['process'], acct: string): Promise<s
 
 const MAX_THREAD_PAGES = 20
 const MAX_SEARCH_PAGES = 5
+const CLOSED_DAYS = 7
+const DAY_MS = 24 * 60 * 60 * 1000
 
-const fetchOne = async (run: Run, acct: string): Promise<{ prs: Pr[]; total: number }> => {
+const mergedLoadError = (acct: string) => `Couldn't load merged pull requests for ${acct}.`
+
+/** Merged and closed PRs from the last week: one page, most recently updated first. */
+const fetchClosed = async (run: Run, env: Record<string, string>, acct: string, now: number): Promise<Pr[]> => {
+  const since = new Date(now - CLOSED_DAYS * DAY_MS).toISOString().slice(0, 10)
+  const res = await run(
+    [
+      'gh', 'api', 'graphql',
+      '-f', `query=${QUERY}`,
+      '-F', `q=is:pr is:closed author:${acct} archived:false closed:>=${since} sort:updated-desc`,
+    ],
+    env,
+  )
+  if (res.exitCode !== 0) throw new Failure(mergedLoadError(acct))
+  const search = (JSON.parse(res.stdout) as Obj).data?.search as Obj | undefined
+  if (search == null) throw new Failure(mergedLoadError(acct))
+  return nodesOf(search)
+    .filter(x => x.__typename === 'PullRequest')
+    .map(parsePr)
+    .filter(pr => pr.state !== 'open')
+}
+
+type Fetched = { prs: Pr[]; total: number; closed: Pr[]; closedFailed: boolean }
+
+const fetchOne = async (run: Run, acct: string, now: number): Promise<Fetched> => {
   const token = await getToken(run, acct)
   const env = { GH_TOKEN: token }
   try {
@@ -509,27 +544,41 @@ const fetchOne = async (run: Run, acct: string): Promise<{ prs: Pr[]; total: num
         page = next
       }
     }
-    return { prs: nodes.map(parsePr), total }
+    const prs = nodes.map(parsePr)
+    // The closed search is extra: if it fails, the open PRs still show.
+    let closed: Pr[] = []
+    let closedFailed = false
+    try {
+      closed = await fetchClosed(run, env, acct, now)
+    } catch {
+      closedFailed = true
+    }
+    return { prs, total, closed, closedFailed }
   } catch (err) {
     throw err instanceof Failure ? err : new Failure(loadError(acct))
   }
 }
 
-/** One GraphQL search per account, merged and deduped by `key`. */
-export const fetchPrs = async ($: GhHost, accounts: string[]): Promise<FetchResult> => {
+/**
+ * Per account, the open PRs plus the merged and closed ones from the last 7
+ * days (`now` sets the window), merged and deduped by `key`, open first.
+ */
+export const fetchPrs = async ($: GhHost, accounts: string[], now: number = Date.now()): Promise<FetchResult> => {
   const run = runner($.process)
   const settled = await Promise.all(
     accounts.map(acct =>
-      fetchOne(run, acct).then(
-        ({ prs, total }) => ({
-          prs,
-          error: total > prs.length
-            ? `Showing the ${prs.length} most recently updated of ${total} open pull requests for ${acct}.`
-            : null as string | null,
-        }),
+      fetchOne(run, acct, now).then(
+        ({ prs, total, closed, closedFailed }) => {
+          const errors: string[] = []
+          if (total > prs.length) {
+            errors.push(`Showing the ${prs.length} most recently updated of ${total} open pull requests for ${acct}.`)
+          }
+          if (closedFailed) errors.push(mergedLoadError(acct))
+          return { prs: [...prs, ...closed], errors }
+        },
         (err: unknown) => ({
           prs: [] as Pr[],
-          error: err instanceof Failure ? err.message : loadError(acct),
+          errors: [err instanceof Failure ? err.message : loadError(acct)],
         }),
       ),
     ),
@@ -539,7 +588,7 @@ export const fetchPrs = async ($: GhHost, accounts: string[]): Promise<FetchResu
   const prs: Pr[] = []
   const errors: string[] = []
   for (const s of settled) {
-    if (s.error && !errors.includes(s.error)) errors.push(s.error)
+    for (const error of s.errors) if (!errors.includes(error)) errors.push(error)
     for (const pr of s.prs) {
       if (seen.has(pr.key)) continue
       seen.add(pr.key)

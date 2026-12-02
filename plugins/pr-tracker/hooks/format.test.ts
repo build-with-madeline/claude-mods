@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { search } from './fixtures/search.js'
-import { needsAttention } from './format.js'
+import { byEnded, endedLabel, needsAttention } from './format.js'
 import { parsePr } from './github.js'
 import type { Pr } from '../types/index.js'
 
@@ -42,4 +42,30 @@ test('needsAttention: a comment on a PR with no commit time counts as new', () =
   const pr = base()
   pr.lastCommitAt = null
   expect(needsAttention(pr)).toBe(true)
+})
+
+const NOW = Date.parse('2026-01-06T10:00:00Z')
+
+const done = (state: 'merged' | 'closed', at: string): Pr => ({
+  ...base(),
+  state,
+  ...(state === 'merged' ? { mergedAt: at, closedAt: at } : { closedAt: at }),
+})
+
+test('endedLabel: merged and closed with their age', () => {
+  expect(endedLabel(done('merged', '2026-01-06T07:00:00Z'), NOW)).toBe('merged 3h ago')
+  expect(endedLabel(done('closed', '2026-01-04T10:00:00Z'), NOW)).toBe('closed 2d ago')
+})
+
+test('endedLabel: no time known is the word alone', () => {
+  const pr = done('closed', '2026-01-04T10:00:00Z')
+  delete pr.closedAt
+  expect(endedLabel(pr, NOW)).toBe('closed')
+})
+
+test('byEnded: newest merge or close first', () => {
+  const a = done('closed', '2026-01-04T10:00:00Z')
+  const b = done('merged', '2026-01-06T07:00:00Z')
+  const c = done('merged', '2026-01-05T07:00:00Z')
+  expect(byEnded([a, b, c])).toEqual([b, c, a])
 })
