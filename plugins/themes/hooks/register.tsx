@@ -22,6 +22,7 @@ import type { Handlers, UI } from './ui.js'
 
 type Engine = EngineInterface
 
+const PLUGIN = 'themes'
 const COMMAND = 'themes'
 const PANE = 'theme'
 const TITLE = 'Theme'
@@ -123,6 +124,18 @@ async function revert($: Engine, trial: Trial): Promise<void> {
   await setMessage($, 'Back to the theme you had.')
 }
 
+// Someone else set or cleared the theme during a trial: their look stands, so
+// the trial ends here with nothing to go back to.
+function dropTrialFor($: Engine, caller: string): void {
+  if (caller === PLUGIN) {
+    return
+  }
+
+  if (claimTrial()) {
+    void inTurn(() => update($, trialAtom, () => null)).catch(() => {})
+  }
+}
+
 const tryIt = ($: Engine) => inTurn(() => tryNow($))
 
 async function tryNow($: Engine): Promise<void> {
@@ -140,8 +153,10 @@ async function tryNow($: Engine): Promise<void> {
   trialClock.trial = trial
   trialClock.pending = $.clock.after(TRY_MS, () => {
     void inTurn(async () => {
-      if (id === trialClock.id) {
-        await revert($, claimTrial() ?? trial)
+      const due = id === trialClock.id ? claimTrial() : null
+
+      if (due) {
+        await revert($, due)
       }
     }).catch(() => {})
   })
@@ -260,6 +275,18 @@ export const register: Register = on => {
         await $.theme.set(argsOf(current))
       }
     }
+
+    return next(e)
+  })
+
+  on('theme.set', ($, e, next) => {
+    dropTrialFor($, next.origin.plugin)
+
+    return next(e)
+  })
+
+  on('theme.clear', ($, e, next) => {
+    dropTrialFor($, next.origin.plugin)
 
     return next(e)
   })

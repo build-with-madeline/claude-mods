@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import type { Engine } from 'claude-code/testing'
+import type { Engine, Plugin } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { lookFromColor } from './palette.js'
@@ -548,6 +548,62 @@ test('Try pressed while Keep is still storing goes back to the kept look', async
   await clock.advance(20_000)
   expect(seen.sets.at(-1)).toEqual(argsOf(WINTER))
   expect(seen.store.get('current')).toEqual(WINTER)
+  await ui.unmount()
+})
+
+const THEIRS = { overrideColorScheme: 'dark' }
+
+/** Another mod that sets or clears the theme on its own commands. It loads on its own, so it spells its look out. */
+const OTHER: Plugin = {
+  name: 'other',
+  register: on => {
+    on('command.run', { command: 'other-set' }, async $ => {
+      await $.theme.set({ overrideColorScheme: 'dark' })
+
+      return { text: 'set' }
+    })
+    on('command.run', { command: 'other-clear' }, async $ => {
+      await $.theme.clear()
+
+      return { text: 'cleared' }
+    })
+  },
+}
+
+const other = ($: Engine, command: 'other-set' | 'other-clear') => $.command.run({ command, args: '' } as never)
+
+test('a theme set by someone else during a trial drops the revert and leaves their look', { plugins: [OTHER] }, async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = await start($, on, { store: { current: CHERRY } })
+  const ui = await pane($)
+  await ui.press({ key: 'swatch-winter' })
+  await ui.press({ key: 'try' })
+  await other($, 'other-set')
+  await clock.settle()
+  const count = seen.sets.length
+
+  expect(await ui.find({ key: 'keep' })).toBeUndefined()
+  await clock.advance(60_000)
+  expect(seen.sets.length).toBe(count)
+  expect(seen.sets.at(-1)).toEqual(THEIRS)
+  expect(seen.clears).toBe(0)
+  expect(seen.store.get('current')).toEqual(CHERRY)
+  await ui.unmount()
+})
+
+test('a clear by someone else during a trial drops the revert', { plugins: [OTHER] }, async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = await start($, on, { store: { current: CHERRY } })
+  const ui = await pane($)
+  await ui.press({ key: 'try' })
+  await other($, 'other-clear')
+  await clock.settle()
+  const count = seen.sets.length
+
+  expect(await ui.find({ key: 'keep' })).toBeUndefined()
+  await clock.advance(60_000)
+  expect(seen.sets.length).toBe(count)
+  expect(seen.clears).toBe(1)
   await ui.unmount()
 })
 
