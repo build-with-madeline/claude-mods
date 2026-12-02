@@ -1,0 +1,28 @@
+export type SceneChoice = 'none' | 'petals' | 'lights' | 'snow'
+
+/** One color and a scene: everything a look is built from. */
+export type ThemePick = { hex: string; scene: SceneChoice }
+
+/** What the pane shows: the pick being edited, before it touches the app. */
+export type Draft = ThemePick & {
+  /** True while the pane asks for a preset name. */
+  isNaming: boolean
+}
+
+/** A look on the app for 20 seconds, waiting for Keep or Undo. */
+export type Trial = {
+  /** What is being tried. */
+  pick: ThemePick
+  /** What the app had before, or null for the app's own look. */
+  previous: ThemePick | null
+}
+
+declare module 'claude-code' {
+  interface PluginState {
+    themes: {
+      draft: Shaped<Draft>
+      trial: Shaped<Trial | null>
+      message: Shaped<string | null>
+    }
+  }
+}

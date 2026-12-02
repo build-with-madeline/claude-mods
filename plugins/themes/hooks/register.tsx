@@ -1,76 +1,275 @@
-import type { Register, ThemeSetArgs } from 'claude-code'
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register, ThemeSetArgs } from 'claude-code'
 
-import { LOOK_NAMES, LOOKS } from './looks.js'
-import type { LookName } from './looks.js'
+import type { Draft, ThemePick, Trial } from '../types/index.js'
+import { lookFromColor, normalizeHex } from './palette.js'
+import type { Look } from './palette.js'
+import {
+  clearCurrent,
+  deletePreset,
+  findPreset,
+  listPresets,
+  loadCurrent,
+  savePreset,
+  saveCurrent,
+} from './presets.js'
+import type { Preset } from './presets.js'
+import { previewSvg } from './preview.js'
 import { SCENE_ALT, SCENES } from './scenes.js'
 import type { SceneName } from './scenes.js'
+import { TRY_SECONDS, paneView } from './ui.js'
+import type { Handlers, UI } from './ui.js'
+
+type Engine = EngineInterface
 
 const COMMAND = 'themes'
-const KEY = 'current'
-const SCENE_KEY = 'scene'
-const CHOICES = `${LOOK_NAMES.join(', ')}, off, scene on, scene off`
+const PANE = 'theme'
+const TITLE = 'Theme'
+const TRY_MS = TRY_SECONDS * 1000
+const NOT_HERE = 'Themes show in the Claude desktop and mobile apps, not the terminal.'
+const FIRST_DRAFT: Draft = { hex: '#c93a6b', scene: 'petals', isNaming: false }
 
-const isLook = (value: unknown): value is LookName =>
-  typeof value === 'string' && (LOOK_NAMES as readonly string[]).includes(value)
+// Change a tag when that value's fields change: it declines what an earlier version stored.
+const draftAtom = atom({ plugin: 'themes', key: 'draft' } as const, FIRST_DRAFT, { shape: 'draft-1' })
+const trialAtom = atom({ plugin: 'themes', key: 'trial' } as const, null, { shape: 'trial-1' })
+const messageAtom = atom({ plugin: 'themes', key: 'message' } as const, null, { shape: 'message-1' })
 
-// The look's colors, with its moving scene only when the scene is on.
-const lookFor = (name: LookName, isSceneOn: boolean): ThemeSetArgs =>
-  isSceneOn ? LOOKS[name] : { colors: LOOKS[name].colors }
+// lookFromColor and previewSvg take a few ms to tens of ms, and a pane redraws
+// often, so keep the last few.
+const MEMO_SIZE = 16
+const memo = new Map<string, { look: Look; preview: string }>()
+
+function built(pick: ThemePick): { look: Look; preview: string } {
+  const id = `${pick.hex}|${pick.scene}`
+  let entry = memo.get(id)
+
+  if (!entry) {
+    entry = { look: lookFromColor(pick.hex, pick.scene), preview: previewSvg(pick.hex, pick.scene) }
+    memo.set(id, entry)
+
+    if (memo.size > MEMO_SIZE) {
+      memo.delete(memo.keys().next().value as string)
+    }
+  }
+
+  return entry
+}
+
+const argsOf = (pick: ThemePick): ThemeSetArgs => built(pick).look.args
+
+const pickOf = (from: ThemePick): ThemePick => ({ hex: from.hex, scene: from.scene })
+
+async function setMessage($: Engine, text: string | null): Promise<void> {
+  await update($, messageAtom, () => text)
+}
+
+const showsThemes = (surfaces: readonly string[]) => surfaces.some(s => s === 'desktop' || s === 'mobile')
+
+// The 20 second trial: one pending revert at most. `id` moves on every new
+// choice, so a revert that fires late finds it changed and does nothing.
+const trialClock: { pending: { cancel: () => void } | null; id: number } = { pending: null, id: 0 }
+
+async function stopTrial($: Engine): Promise<void> {
+  trialClock.id += 1
+  trialClock.pending?.cancel()
+  trialClock.pending = null
+  await update($, trialAtom, () => null)
+}
+
+// Back to what the app had before the trial; the app's own look if nothing.
+async function revert($: Engine, trial: Trial): Promise<void> {
+  await stopTrial($)
+
+  if (trial.previous) {
+    await $.theme.set(argsOf(trial.previous))
+  } else {
+    await $.theme.clear()
+  }
+
+  await setMessage($, 'Back to the theme you had.')
+}
+
+async function tryIt($: Engine): Promise<void> {
+  const draft = await read($, draftAtom)
+  const running = await read($, trialAtom)
+  // A second Try keeps the first one's "before", so Undo still goes all the way back.
+  const previous = running ? running.previous : await loadCurrent($)
+  await stopTrial($)
+  const id = trialClock.id
+  await $.theme.set(argsOf(draft))
+  const trial: Trial = { pick: pickOf(draft), previous }
+  await update($, trialAtom, () => trial)
+  await setMessage($, null)
+  trialClock.pending = $.clock.after(TRY_MS, () => {
+    if (id === trialClock.id) {
+      void revert($, trial)
+    }
+  })
+}
+
+async function keep($: Engine): Promise<void> {
+  const trial = await read($, trialAtom)
+
+  if (!trial) {
+    return
+  }
+
+  await stopTrial($)
+  await saveCurrent($, trial.pick)
+  await setMessage($, 'Kept.')
+}
+
+async function undo($: Engine): Promise<void> {
+  const trial = await read($, trialAtom)
+
+  if (trial) {
+    await revert($, trial)
+  }
+}
+
+async function apply($: Engine, pick: ThemePick, name: string): Promise<string> {
+  await stopTrial($)
+  const set = await $.theme.set(argsOf(pick))
+  await saveCurrent($, pick)
+
+  return set.isDrawn ? `${name} set.` : `${name} saved. ${set.reason}`
+}
+
+async function off($: Engine): Promise<string> {
+  await stopTrial($)
+  await $.theme.clear()
+  await clearCurrent($)
+
+  return "Back to the app's own look."
+}
+
+async function openPane($: Engine): Promise<void> {
+  const current = await loadCurrent($)
+  await update($, draftAtom, () => ({ ...(current ?? FIRST_DRAFT), isNaming: false }))
+  await setMessage($, null)
+  await $.ui.open({ id: PANE, title: TITLE })
+}
+
+async function choices($: Engine): Promise<string> {
+  return `${(await listPresets($)).map(preset => preset.name).join(', ')}, or off`
+}
+
+async function themesCommand($: Engine, name: string): Promise<{ text: string }> {
+  if (name === '') {
+    if (!showsThemes(await $.session.surfaces())) {
+      return { text: NOT_HERE }
+    }
+
+    await openPane($)
+
+    return { text: 'Theme pane opened.' }
+  }
+
+  if (name.toLowerCase() === 'off') {
+    return { text: await off($) }
+  }
+
+  const preset = await findPreset($, name)
+
+  if (!preset) {
+    return { text: `No preset named "${name}". Pick one of: ${await choices($)}.` }
+  }
+
+  return { text: await apply($, preset, preset.name) }
+}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
-      description: `Pick a look: ${CHOICES}`,
+      description: 'Pick a theme color, or apply a preset by name',
+      argumentHint: '[preset|off]',
     })
+    // Timers die with the old copy, so a trial from before is over.
+    await stopTrial($)
 
-    const saved = await $.store.get(KEY)
+    // Reapply the stored pick. Never clear here: only a person's ask clears.
+    const current = await loadCurrent($)
 
-    if (isLook(saved)) {
-      const scene = await $.store.get(SCENE_KEY)
-      await $.theme.set(lookFor(saved, scene !== 'off'))
+    if (current) {
+      await $.theme.set(argsOf(current))
     }
 
     return next(e)
   })
 
-  on('command.run', { command: COMMAND }, async ($, e) => {
-    const name = e.args.trim().toLowerCase()
+  on('command.run', { command: COMMAND }, ($, e) => themesCommand($, e.args.trim())).catch(() => ({
+    text: 'Could not change the theme. Try again.',
+  }))
 
-    if (name === 'off') {
-      await $.theme.clear()
-      await $.store.delete(KEY)
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const ui = $.ui.resolve(e) as unknown as UI
+    const draft = await read($, draftAtom)
+    const trial = await read($, trialAtom)
+    const message = await read($, messageAtom)
+    const presets = await listPresets($)
+    const { look, preview } = built(draft)
 
-      return { text: 'Theme cleared.' }
+    const run = (work: () => Promise<unknown>) => {
+      void work().catch(() => setMessage($, 'Something went wrong. Try again.').catch(() => {}))
+    }
+    const editDraft = (change: Partial<Draft>, text: string | null = null) =>
+      run(async () => {
+        await update($, draftAtom, d => ({ ...d, ...change }))
+        await setMessage($, text)
+      })
+
+    const handlers: Handlers = {
+      setHex: text => {
+        const hex = normalizeHex(text)
+
+        if (hex === null) {
+          run(() => setMessage($, `"${text.trim()}" isn't a hex color. Use one like #c93a6b.`))
+        } else {
+          editDraft({ hex })
+        }
+      },
+      setScene: scene => {
+        if (scene === 'none' || scene in SCENES) {
+          editDraft({ scene: scene as Draft['scene'] })
+        }
+      },
+      load: (preset: Preset) => editDraft({ hex: preset.hex, scene: preset.scene }, `${preset.name} loaded.`),
+      tryIt: () => run(() => tryIt($)),
+      keep: () => run(() => keep($)),
+      undo: () => run(() => undo($)),
+      apply: () =>
+        run(async () => {
+          const d = await read($, draftAtom)
+          await setMessage($, await apply($, pickOf(d), 'Theme'))
+        }),
+      off: () => run(async () => setMessage($, await off($))),
+      askName: () => editDraft({ isNaming: true }),
+      cancelName: () => editDraft({ isNaming: false }),
+      saveAs: name =>
+        run(async () => {
+          const d = await read($, draftAtom)
+          const problem = await savePreset($, name, pickOf(d))
+
+          if (problem) {
+            await setMessage($, problem)
+          } else {
+            await update($, draftAtom, x => ({ ...x, isNaming: false }))
+            await setMessage($, `Saved ${name.trim()}.`)
+          }
+        }),
+      remove: (preset: Preset) =>
+        run(async () => {
+          const problem = await deletePreset($, preset.name)
+          await setMessage($, problem ?? `Deleted ${preset.name}.`)
+        }),
     }
 
-    if (name === 'scene on' || name === 'scene off') {
-      const isSceneOn = name === 'scene on'
-      await $.store.set(SCENE_KEY, isSceneOn ? 'on' : 'off')
-      const current = await $.store.get(KEY)
-
-      if (!isLook(current)) {
-        return { text: `Scene ${isSceneOn ? 'on' : 'off'}. Pick a look to see it.` }
-      }
-
-      await $.theme.set(lookFor(current, isSceneOn))
-
-      return { text: `Scene ${isSceneOn ? 'on' : 'off'} for ${current}.` }
-    }
-
-    if (!isLook(name)) {
-      return { text: `Pick one of: ${CHOICES}.` }
-    }
-
-    const scene = await $.store.get(SCENE_KEY)
-    const set = await $.theme.set(lookFor(name, scene !== 'off'))
-    await $.store.set(KEY, name)
-
-    return {
-      text: set.isDrawn
-        ? `Theme set to ${name}.`
-        : `Theme ${name} saved. ${set.reason}`,
-    }
+    return paneView(
+      ui,
+      { draft, trial, message, presets, preview, accent: look.accent, nudged: look.nudged },
+      handlers,
+    )
   })
 
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
