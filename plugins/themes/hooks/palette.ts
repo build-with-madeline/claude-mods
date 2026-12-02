@@ -24,6 +24,8 @@ const WHITE = '#ffffff'
 const READABLE = 4.5
 // A button has to stand out from the page it sits on.
 const FILL_ON_PAGE = 2
+// How far, in OKLCH lightness, the hover fill sits from the fill.
+const HOVER_STEP = 0.04
 const KEPT_APP_COLORS = /^role-(danger|success|warning|pro|tooltip)-|-git-/
 
 // Light anchors, as OKLCH lightness. Chroma is capped so surfaces stay pale.
@@ -128,17 +130,53 @@ const lightAnchors = ([, c, h]: Lch) =>
     Object.entries(LIGHT_ANCHORS).map(([name, spot]) => [name, oklchHex(spot.l, Math.min(c, spot.c), h)]),
   ) as { 'surface-0': Hex; 'text-primary': Hex } & Record<string, Hex>
 
-const build = (accent: string, lch: Lch) =>
-  makeColors({
-    label: `Theme ${accent}`,
-    roles: { accent: { seed: accent, stops: { 450: accent } } },
-    light: { gray: { anchors: lightAnchors(lch) } },
-  })
+type Made = ReturnType<typeof makeColors>
+
+const build = (accent: string, lch: Lch): Made =>
+  withButtonInk(
+    makeColors({
+      label: `Theme ${accent}`,
+      roles: { accent: { seed: accent, stops: { 450: accent } } },
+      light: { gray: { anchors: lightAnchors(lch) } },
+    }),
+  )
 
 const refuses = (problems: readonly string[]) => problems.some(line => line.startsWith("Desktop won't paint"))
 
+// Text on the accent: light or dark, whichever reads better on that fill.
+const inkOn = (fill: string): Hex => (contrast(WHITE, fill) >= contrast(LIGHT_TEXT, fill) ? WHITE : LIGHT_TEXT)
+
+// Hover is the fill a little darker, or a little lighter when darker would
+// stop the button text reading.
+function hoverOf(fill: string, on: string): Hex {
+  const [l, c, h] = toOklch(fill)
+  const darker = oklchHex(Math.max(0, l - HOVER_STEP), c, h)
+
+  return contrast(on, darker) >= READABLE ? darker : oklchHex(Math.min(1, l + HOVER_STEP), c, h)
+}
+
+// makeColors picks light button text whenever it can; set the text, and the
+// hover fill it sits on, to whichever of light or dark reads better.
+function withButtonInk(made: Made): Made {
+  const { light, dark } = made.theme.inputs
+  const fix = (half: ThemeColorInputs | undefined): ThemeColorInputs | undefined => {
+    const fill = half?.['role-accent-fill']
+
+    if (!half || !fill) {
+      return half
+    }
+
+    const on = inkOn(fill)
+
+    return { ...half, 'role-accent-on': on, 'role-accent-fill-hover': hoverOf(fill, on) }
+  }
+  const theme = { ...made.theme, inputs: { ...made.theme.inputs, light: fix(light), dark: fix(dark) } }
+
+  return { theme, problems: checkColors(theme) }
+}
+
 // Light page is gray-20, dark page gray-900 (surface-0 in each mode).
-function reads(made: ReturnType<typeof makeColors>): boolean {
+function reads(made: Made): boolean {
   const { light, dark } = made.theme.inputs
 
   if (!light || !dark || refuses(made.problems)) {
@@ -172,9 +210,6 @@ function nudges(L: number): number[] {
   return steps.sort((a, b) => Math.abs(a - L) - Math.abs(b - L))
 }
 
-const bubbleText = (bubble: string): string =>
-  contrast(WHITE, bubble) >= contrast(LIGHT_TEXT, bubble) ? WHITE : LIGHT_TEXT
-
 // A tint of the accent for the person's bubble, moved away from mid-gray until
 // its text reads.
 function bubble(mode: 'light' | 'dark', [, c, h]: Lch): { bg: Hex; text: Hex } {
@@ -182,10 +217,10 @@ function bubble(mode: 'light' | 'dark', [, c, h]: Lch): { bg: Hex; text: Hex } {
 
   for (let l = spot.l; l > 0 && l < 1; l += spot.step) {
     const bg = oklchHex(l, Math.min(c, spot.c), h)
-    const text = bubbleText(bg)
+    const text = inkOn(bg)
 
     if (contrast(text, bg) >= READABLE) {
-      return { bg, text: text as Hex }
+      return { bg, text }
     }
   }
 

@@ -4,7 +4,8 @@ import { contrast, lookFromColor, normalizeHex } from './palette.js'
 
 const BUILT_IN_HEXES = ['#c93a6b', '#a8232f', '#2c6ba6']
 const EXTREMES = ['#fafafa', '#050505']
-const PICKS = [...BUILT_IN_HEXES, ...EXTREMES, '#ffff00', '#00ff00', '#888888', '#ffffff', '#000000']
+const BRIGHT = ['#ffff00', '#ff8800', '#00ff00']
+const PICKS = [...BUILT_IN_HEXES, ...EXTREMES, ...BRIGHT, '#888888', '#ffffff', '#000000']
 
 const KEPT_APP_COLORS = /^role-(danger|success|warning|pro|tooltip)-|-git-/
 
@@ -93,6 +94,54 @@ test('text on accent buttons reads at 4.5:1 on the fill', () => {
     for (const half of Object.values(inputsOf(hex))) {
       expect(contrast(half['role-accent-on']!, half['role-accent-fill']!)).toBeGreaterThanOrEqual(4.5)
     }
+  }
+})
+
+test('button text is light or dark, whichever reads better, on the fill and the hover fill', () => {
+  for (const hex of PICKS) {
+    for (const half of Object.values(inputsOf(hex))) {
+      const fill = half['role-accent-fill']!
+      const hover = half['role-accent-fill-hover']!
+      const on = half['role-accent-on']!
+
+      expect(['#ffffff', '#1a1a1a']).toContain(on)
+
+      const other = on === '#ffffff' ? '#1a1a1a' : '#ffffff'
+
+      expect(contrast(on, fill)).toBeGreaterThanOrEqual(contrast(other, fill))
+      expect(contrast(on, hover)).toBeGreaterThanOrEqual(4.5)
+      expect(hover).not.toBe(fill)
+    }
+  }
+})
+
+test('bright yellow, orange and green get dark button text', () => {
+  for (const hex of BRIGHT) {
+    for (const half of Object.values(inputsOf(hex))) {
+      expect(half['role-accent-on']).toBe('#1a1a1a')
+    }
+  }
+})
+
+test('orange already reads, so it is used as picked', () => {
+  const look = lookFromColor('#ff8800', 'none')
+
+  expect(look.nudged).toBe(false)
+  expect(look.accent).toBe('#ff8800')
+})
+
+// Yellow and green are lighter than the pale light page allows (a button needs
+// 2:1 on its page), so they move only until that passes: about 24 and 15 points
+// of OKLCH lightness. Button text alone never forces a move for these.
+test('bright picks move only as far as the 2:1 page rule forces', () => {
+  for (const hex of ['#ffff00', '#00ff00']) {
+    const look = lookFromColor(hex, 'none')
+    const { light } = inputsOf(hex)
+    const onPage = contrast(look.accent, light['gray-20']!)
+
+    expect(look.nudged).toBe(true)
+    expect(onPage).toBeGreaterThanOrEqual(2)
+    expect(onPage).toBeLessThan(2.2)
   }
 })
 
