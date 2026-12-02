@@ -173,9 +173,11 @@ test('no pick leaves a line that stops Desktop painting', () => {
   }
 })
 
-test('a scene names the backdrop, none leaves it out', () => {
-  expect(lookFromColor('#c93a6b', 'petals').args.backdrop).toEqual({ scene: 'petals' })
-  expect(lookFromColor('#c93a6b', 'snow').args.backdrop).toEqual({ scene: 'snow' })
+test('a scene names the backdrop in the picked color, none leaves it out', () => {
+  expect(lookFromColor('#c93a6b', 'petals').args.backdrop).toEqual({ scene: 'petals_c93a6b' })
+  expect(lookFromColor('#C3A', 'snow').args.backdrop).toEqual({ scene: 'snow_cc33aa' })
+  // The scene keeps the pick, not the nudged accent.
+  expect(lookFromColor('#fafafa', 'aurora').args.backdrop).toEqual({ scene: 'aurora_fafafa' })
   expect('backdrop' in lookFromColor('#c93a6b', 'none').args).toBe(false)
 })
 

@@ -1,6 +1,7 @@
 import type { ThemeColorInputs, ThemeSetArgs } from 'claude-code'
 
 import { checkColors, makeColors } from './make-colors.js'
+import { encodeScene } from './scenes.js'
 import type { SceneName } from './scenes.js'
 
 // One picked color becomes a whole look. The accent is the pick itself in both
@@ -276,7 +277,8 @@ export function lookFromColor(hex: string, scene: SceneName | 'none'): Look {
       },
     },
   }
-  const args: ThemeSetArgs = scene === 'none' ? { colors } : { colors, backdrop: { scene } }
+  // The scene is drawn in the pick itself, carried as `petals_c93a6b`.
+  const args: ThemeSetArgs = scene === 'none' ? { colors } : { colors, backdrop: { scene: encodeScene(scene, picked) } }
 
   return { args, accent, nudged: accent !== picked, problems: checkColors(colors) }
 }

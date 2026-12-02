@@ -4,7 +4,7 @@ import type { On } from 'claude-code'
 
 import { lookFromColor } from './palette.js'
 import { previewSvg } from './preview.js'
-import { SCENES } from './scenes.js'
+import { SCENES, sceneSvg } from './scenes.js'
 
 const PANE = {
   plugin: 'themes',
@@ -714,6 +714,31 @@ test('the backdrop draws the named scene on desktop and mobile only', async ($, 
     expect(((await (ui as any).find({ type: 'Svg' }))?.props.source)).toBe(SCENES.snow)
     await (ui as any).unmount()
   }
+})
+
+test('the backdrop draws a scene in the color it carries', async ($, on) => {
+  await start($, on)
+
+  for (const [scene, source] of [
+    ['lava_2c6ba6', sceneSvg('lava', '#2c6ba6')],
+    ['petals_c93a6b', sceneSvg('petals', '#c93a6b')],
+    ['snow', SCENES.snow],
+  ] as const) {
+    const props = { scene, plugin: 'themes', glass: false, view: {} }
+    const ui = await $.ui.mount({ plugin: 'themes', component: 'Backdrop', props, surface: 'desktop' } as never)
+    expect((await (ui as any).find({ type: 'Svg' }))?.props.source, scene).toBe(source)
+    await (ui as any).unmount()
+  }
+})
+
+test('Apply sends the scene in the picked color', async ($, on) => {
+  const seen = await start($, on)
+  const ui = await pane($)
+  await ui.input({ key: 'hex', text: '#2c6ba6' })
+  await ui.press({ key: 'apply' })
+
+  expect((seen.sets.at(-1) as any).backdrop).toEqual({ scene: 'petals_2c6ba6' })
+  await ui.unmount()
 })
 
 test('each scene stays small and vector-only', () => {

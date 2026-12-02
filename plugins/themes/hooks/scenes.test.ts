@@ -123,12 +123,14 @@ test('a scene and its color survive the round trip through backdrop.scene', () =
     for (const hex of HEXES) {
       const encoded = encodeScene(name, hex)
 
-      expect(encoded).toMatch(/^[a-z-]+~[0-9a-f]{6}$/)
+      // The host takes 1 to 64 letters, digits, _ and - for backdrop.scene.
+      expect(encoded).toMatch(/^[a-z-]+_[0-9a-f]{6}$/)
+      expect(encoded).toMatch(/^[A-Za-z0-9_-]{1,64}$/)
       expect(decodeScene(encoded)).toEqual({ name, hex })
     }
   }
 
-  expect(encodeScene('petals', '#C93A6B')).toBe('petals~c93a6b')
+  expect(encodeScene('petals', '#C93A6B')).toBe('petals_c93a6b')
 })
 
 test('the older bare names decode to their own colors', () => {
@@ -139,7 +141,7 @@ test('the older bare names decode to their own colors', () => {
 })
 
 test('anything else decodes to null', () => {
-  for (const value of ['', 'none', 'none~c93a6b', 'volcano', 'petals~', 'petals~zzzzzz', 'petals~c93a6b~x', '~c93a6b']) {
+  for (const value of ['', 'none', 'none_c93a6b', 'volcano', 'petals_', 'petals_zzzzzz', 'petals_c93a6b_x', '_c93a6b', 'petals~c93a6b']) {
     expect(decodeScene(value)).toBeNull()
   }
 })

@@ -159,7 +159,10 @@ export function sceneSvg(name: SceneName, hex: string): string {
   return svg
 }
 
-/** The value for `backdrop.scene`: the name and its color, as `petals~c93a6b`. */
+/**
+ * The value for `backdrop.scene`: the name and its color, as `petals_c93a6b`.
+ * The host takes only letters, digits, `_` and `-` there, and names use `-`.
+ */
 export function encodeScene(name: SceneName, hex: string): string {
   const picked = normalizeHex(hex)
 
@@ -167,7 +170,7 @@ export function encodeScene(name: SceneName, hex: string): string {
     throw Error(`encodeScene takes a scene name and a hex color; got "${String(name)}" and "${hex}".`)
   }
 
-  return `${name}~${picked.slice(1)}`
+  return `${name}_${picked.slice(1)}`
 }
 
 /**
@@ -175,7 +178,7 @@ export function encodeScene(name: SceneName, hex: string): string {
  * scene. A bare name, such as the older `petals`, takes its default color.
  */
 export function decodeScene(value: string): { name: SceneName; hex: string } | null {
-  const [name = '', color, ...rest] = value.trim().split('~')
+  const [name = '', color, ...rest] = value.trim().split('_')
 
   if (rest.length > 0 || !isSceneName(name)) {
     return null

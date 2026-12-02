@@ -15,8 +15,7 @@ import {
 } from './presets.js'
 import type { Preset } from './presets.js'
 import { previewSvg } from './preview.js'
-import { SCENE_ALT, SCENES } from './scenes.js'
-import type { SceneName } from './scenes.js'
+import { SCENE_ALT, decodeScene, isSceneName, sceneSvg } from './scenes.js'
 import { TRY_SECONDS, paneView } from './ui.js'
 import type { Handlers, UI } from './ui.js'
 
@@ -346,7 +345,7 @@ export const register: Register = on => {
         }
       },
       setScene: scene => {
-        if (scene === 'none' || scene in SCENES) {
+        if (scene === 'none' || isSceneName(scene)) {
           editDraft({ scene: scene as Draft['scene'] })
         }
       },
@@ -397,15 +396,15 @@ export const register: Register = on => {
       return next(e)
     }
 
-    const scene = e.props.scene as string
-    const { Svg } = $.ui.resolve(e)
+    // `petals_c93a6b` draws petals in that color; an older bare `petals` its own.
+    const scene = decodeScene(String(e.props.scene))
 
-    if (!(scene in SCENES)) {
+    if (!scene) {
       return next(e)
     }
 
-    const key = scene as SceneName
+    const { Svg } = $.ui.resolve(e)
 
-    return <Svg source={SCENES[key]} alt={SCENE_ALT[key]} isInteractive />
+    return <Svg source={sceneSvg(scene.name, scene.hex)} alt={SCENE_ALT[scene.name]} isInteractive />
   })
 }
