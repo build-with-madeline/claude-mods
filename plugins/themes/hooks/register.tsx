@@ -65,20 +65,50 @@ async function setMessage($: Engine, text: string | null): Promise<void> {
 
 const showsThemes = (surfaces: readonly string[]) => surfaces.some(s => s === 'desktop' || s === 'mobile')
 
-// The 20 second trial: one pending revert at most. `id` moves on every new
-// choice, so a revert that fires late finds it changed and does nothing.
-const trialClock: { pending: { cancel: () => void } | null; id: number } = { pending: null, id: 0 }
+// The 20 second trial, held in memory beside its copy in state. Try, Keep,
+// Undo, Apply, Off and a revert run one at a time (`inTurn`), so the second
+// sees what the first did. Each claims the trial before its first await:
+// `claimTrial` hands it over once and moves `id`. A theme set by someone else
+// claims it outside the turn, so an action checks `id` after each await and
+// stops once it moved.
+const trialClock: { trial: Trial | null; pending: { cancel: () => void } | null; id: number } = {
+  trial: null,
+  pending: null,
+  id: 0,
+}
 
-async function stopTrial($: Engine): Promise<void> {
+function claimTrial(): Trial | null {
+  const trial = trialClock.trial
   trialClock.id += 1
   trialClock.pending?.cancel()
   trialClock.pending = null
+  trialClock.trial = null
+
+  return trial
+}
+
+let turn: Promise<unknown> = Promise.resolve()
+
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const done = turn.then(work, work)
+  turn = done.catch(() => {})
+
+  return done
+}
+
+async function stopTrial($: Engine): Promise<void> {
+  claimTrial()
   await update($, trialAtom, () => null)
 }
 
-// Back to what the app had before the trial; the app's own look if nothing.
+// Back to what the app had before a claimed trial; the app's own look if nothing.
 async function revert($: Engine, trial: Trial): Promise<void> {
-  await stopTrial($)
+  const id = trialClock.id
+  await update($, trialAtom, () => null)
+
+  if (id !== trialClock.id) {
+    return
+  }
 
   if (trial.previous) {
     await $.theme.set(argsOf(trial.previous))
@@ -86,62 +116,89 @@ async function revert($: Engine, trial: Trial): Promise<void> {
     await $.theme.clear()
   }
 
-  await setMessage($, 'Back to the theme you had.')
-}
-
-async function tryIt($: Engine): Promise<void> {
-  const draft = await read($, draftAtom)
-  const running = await read($, trialAtom)
-  // A second Try keeps the first one's "before", so Undo still goes all the way back.
-  const previous = running ? running.previous : await loadCurrent($)
-  await stopTrial($)
-  const id = trialClock.id
-  await $.theme.set(argsOf(draft))
-  const trial: Trial = { pick: pickOf(draft), previous }
-  await update($, trialAtom, () => trial)
-  await setMessage($, null)
-  trialClock.pending = $.clock.after(TRY_MS, () => {
-    if (id === trialClock.id) {
-      void revert($, trial)
-    }
-  })
-}
-
-async function keep($: Engine): Promise<void> {
-  const trial = await read($, trialAtom)
-
-  if (!trial) {
+  if (id !== trialClock.id) {
     return
   }
 
-  await stopTrial($)
-  await saveCurrent($, trial.pick)
-  await setMessage($, 'Kept.')
+  await setMessage($, 'Back to the theme you had.')
 }
 
-async function undo($: Engine): Promise<void> {
-  const trial = await read($, trialAtom)
+const tryIt = ($: Engine) => inTurn(() => tryNow($))
 
-  if (trial) {
-    await revert($, trial)
+async function tryNow($: Engine): Promise<void> {
+  const running = claimTrial()
+  const id = trialClock.id
+  const draft = await read($, draftAtom)
+  // A second Try keeps the first one's "before", so Undo still goes all the way back.
+  const previous = running ? running.previous : await loadCurrent($)
+
+  if (id !== trialClock.id) {
+    return
   }
+
+  const trial: Trial = { pick: pickOf(draft), previous }
+  trialClock.trial = trial
+  trialClock.pending = $.clock.after(TRY_MS, () => {
+    void inTurn(async () => {
+      if (id === trialClock.id) {
+        await revert($, claimTrial() ?? trial)
+      }
+    }).catch(() => {})
+  })
+  await $.theme.set(argsOf(draft))
+
+  if (id !== trialClock.id) {
+    return
+  }
+
+  await update($, trialAtom, () => trial)
+
+  if (id !== trialClock.id) {
+    return
+  }
+
+  await setMessage($, null)
 }
 
-async function apply($: Engine, pick: ThemePick, name: string): Promise<string> {
-  await stopTrial($)
-  const set = await $.theme.set(argsOf(pick))
-  await saveCurrent($, pick)
+const keep = ($: Engine) =>
+  inTurn(async () => {
+    const trial = claimTrial()
 
-  return set.isDrawn ? `${name} set.` : `${name} saved. ${set.reason}`
-}
+    if (!trial) {
+      return
+    }
 
-async function off($: Engine): Promise<string> {
-  await stopTrial($)
-  await $.theme.clear()
-  await clearCurrent($)
+    await update($, trialAtom, () => null)
+    await saveCurrent($, trial.pick)
+    await setMessage($, 'Kept.')
+  })
 
-  return "Back to the app's own look."
-}
+const undo = ($: Engine) =>
+  inTurn(async () => {
+    const trial = claimTrial()
+
+    if (trial) {
+      await revert($, trial)
+    }
+  })
+
+const apply = ($: Engine, pick: ThemePick, name: string) =>
+  inTurn(async () => {
+    await stopTrial($)
+    const set = await $.theme.set(argsOf(pick))
+    await saveCurrent($, pick)
+
+    return set.isDrawn ? `${name} set.` : `${name} saved. ${set.reason}`
+  })
+
+const off = ($: Engine) =>
+  inTurn(async () => {
+    await stopTrial($)
+    await $.theme.clear()
+    await clearCurrent($)
+
+    return "Back to the app's own look."
+  })
 
 async function openPane($: Engine): Promise<void> {
   const current = await loadCurrent($)
@@ -188,10 +245,13 @@ export const register: Register = on => {
     // A trial's revert timer dies with the old copy, but the trial survives in
     // state. The person's Try asked for a timed return, so finish it as one:
     // back to the look before it, or cleared if there was none.
-    const trial = await read($, trialAtom)
+    const kept = await read($, trialAtom)
 
-    if (trial) {
-      await revert($, trial)
+    if (kept) {
+      await inTurn(async () => {
+        claimTrial()
+        await revert($, kept)
+      })
     } else {
       // Reapply the stored pick. Never clear here: only a person's ask clears.
       const current = await loadCurrent($)

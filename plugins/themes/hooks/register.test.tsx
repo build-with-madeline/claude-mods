@@ -24,15 +24,32 @@ const CHERRY = { hex: '#c93a6b', scene: 'petals' } as const
 const WINTER = { hex: '#2c6ba6', scene: 'snow' } as const
 const argsOf = (pick: { hex: string; scene: any }) => lookFromColor(pick.hex, pick.scene).args
 
-type World = { surfaces?: string[]; store?: Record<string, unknown> }
+type World = { surfaces?: string[]; store?: Record<string, unknown>; clock?: { sleep: (ms: number) => Promise<void> } }
 
 /** Stands in for the app: the theme, the pane, the surfaces and the store. */
 async function start($: Engine, on: On, w: World = {}) {
   const store = new Map<string, unknown>(Object.entries(w.store ?? {}))
-  const seen = { sets: [] as unknown[], clears: 0, opens: [] as unknown[] }
+  const seen = {
+    sets: [] as unknown[],
+    clears: 0,
+    opens: [] as unknown[],
+    /** Holds the next theme.set's answer this many ms of the mock clock. */
+    holdNextSet: 0,
+    /** Answers the next read of the trial this many ms late, with what it held when asked. */
+    staleNextTrialRead: 0,
+    /** Holds the next store write this many ms of the mock clock. */
+    holdNextStoreSet: 0,
+  }
   // The plugin's own `$.store`, answered from a map the test can read.
   on('store.get', (_, e) => ({ value: store.get(e.key) as never }))
-  on('store.set', (_, e) => {
+  on('store.set', async (_, e) => {
+    const hold = seen.holdNextStoreSet
+    seen.holdNextStoreSet = 0
+
+    if (hold && w.clock) {
+      await w.clock.sleep(hold)
+    }
+
     store.set(e.key, e.value)
 
     return { value: undefined as never }
@@ -43,10 +60,27 @@ async function start($: Engine, on: On, w: World = {}) {
     return { value: undefined as never }
   })
   on('command.register', () => ({ value: { command: 'themes' } }))
-  on('theme.set', (_, e) => {
+  on('theme.set', async (_, e) => {
     seen.sets.push(e)
+    const hold = seen.holdNextSet
+    seen.holdNextSet = 0
+
+    if (hold && w.clock) {
+      await w.clock.sleep(hold)
+    }
 
     return { value: { isDrawn: true, requestId: 'r1' } }
+  })
+  on('state.get', async (_, e, next) => {
+    const late = (e as { key?: string }).key === 'trial' ? seen.staleNextTrialRead : 0
+    const answer = await next(e)
+
+    if (late && w.clock) {
+      seen.staleNextTrialRead = 0
+      await w.clock.sleep(late)
+    }
+
+    return answer
   })
   on('theme.clear', () => {
     seen.clears += 1
@@ -431,6 +465,90 @@ test('a reload mid-trial with nothing before it clears the tried look', async ($
   const again = await pane($)
   expect(await again.find({ key: 'keep' })).toBeUndefined()
   await again.unmount()
+})
+
+test('Keep pressed as the revert comes due keeps the look, whatever the timer does', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = await start($, on, { store: { current: CHERRY }, clock })
+  const ui = await pane($)
+  await ui.press({ key: 'swatch-winter' })
+  await ui.press({ key: 'try' })
+  await clock.advance(19_990)
+  seen.staleNextTrialRead = 20
+  const pressed = ui.press({ key: 'keep' })
+  await clock.advance(20)
+  await pressed
+  await clock.advance(60_000)
+
+  expect(seen.sets.at(-1)).toEqual(argsOf(WINTER))
+  expect(seen.store.get('current')).toEqual(WINTER)
+  expect(seen.clears).toBe(0)
+  expect(await ui.find({ key: 'keep' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('Undo pressed as the revert comes due goes back once', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = await start($, on, { store: { current: CHERRY }, clock })
+  const ui = await pane($)
+  await ui.press({ key: 'swatch-winter' })
+  await ui.press({ key: 'try' })
+  const count = seen.sets.length
+  await clock.advance(19_990)
+  seen.staleNextTrialRead = 20
+  const pressed = ui.press({ key: 'undo' })
+  await clock.advance(20)
+  await pressed
+  await clock.advance(60_000)
+
+  expect(seen.sets.slice(count)).toEqual([argsOf(CHERRY)])
+  expect(seen.store.get('current')).toEqual(CHERRY)
+  await ui.unmount()
+})
+
+test('a second Try while the revert is landing starts a fresh trial the revert leaves alone', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = await start($, on, { store: { current: CHERRY }, clock })
+  const ui = await pane($)
+  await ui.press({ key: 'swatch-winter' })
+  await ui.press({ key: 'try' })
+  await ui.press({ key: 'swatch-christmas' })
+  seen.holdNextSet = 50
+  await clock.advance(20_000)
+  const pressed = ui.press({ key: 'try' })
+  await clock.advance(50)
+  await pressed
+  const christmas = argsOf({ hex: '#a8232f', scene: 'lights' })
+
+  expect(seen.sets.at(-1)).toEqual(christmas)
+  expect(await ui.find({ key: 'keep' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Back to the theme/ })).toBeUndefined()
+  expect(seen.store.get('current')).toEqual(CHERRY)
+
+  await clock.advance(20_000)
+  expect(seen.sets.at(-1)).toEqual(argsOf(CHERRY))
+  expect(await ui.find({ key: 'keep' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('Try pressed while Keep is still storing goes back to the kept look', async ($, on) => {
+  const clock = mock.clock(on)
+  const seen = await start($, on, { store: { current: CHERRY }, clock })
+  const ui = await pane($)
+  await ui.press({ key: 'swatch-winter' })
+  await ui.press({ key: 'try' })
+  await ui.press({ key: 'swatch-christmas' })
+  seen.holdNextStoreSet = 50
+  const kept = ui.press({ key: 'keep' })
+  const tried = ui.press({ key: 'try' })
+  await clock.advance(50)
+  await Promise.all([kept, tried])
+
+  expect(seen.sets.at(-1)).toEqual(argsOf({ hex: '#a8232f', scene: 'lights' }))
+  await clock.advance(20_000)
+  expect(seen.sets.at(-1)).toEqual(argsOf(WINTER))
+  expect(seen.store.get('current')).toEqual(WINTER)
+  await ui.unmount()
 })
 
 test('Save preset asks for a name, refuses a built-in or empty name, and saves', async ($, on) => {
