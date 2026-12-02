@@ -20,8 +20,10 @@ const MAX_COMMENTS = 5
 const TIMEOUT_MS = 30_000
 
 const QUERY = `
-query($q: String!) {
-  search(query: $q, type: ISSUE, first: 25) {
+query($q: String!, $after: String) {
+  search(query: $q, type: ISSUE, first: 20, after: $after) {
+    issueCount
+    pageInfo { hasNextPage endCursor }
     nodes {
       __typename
       ... on PullRequest {
@@ -458,23 +460,33 @@ export const tokenFor = async (proc: GhHost['process'], acct: string): Promise<s
 }
 
 const MAX_THREAD_PAGES = 20
+const MAX_SEARCH_PAGES = 5
 
-const fetchOne = async (run: Run, acct: string): Promise<Pr[]> => {
+const fetchOne = async (run: Run, acct: string): Promise<{ prs: Pr[]; total: number }> => {
   const token = await getToken(run, acct)
   const env = { GH_TOKEN: token }
   try {
-    const res = await run(
-      [
+    // Most recently updated first, a page at a time: a bigger page gets 502s.
+    const nodes: Obj[] = []
+    let total = 0
+    let after: string | null = null
+    for (let i = 0; i < MAX_SEARCH_PAGES; i++) {
+      const argv = [
         'gh', 'api', 'graphql',
         '-f', `query=${QUERY}`,
-        '-F', `q=is:pr is:open author:${acct} archived:false`,
-      ],
-      env,
-    )
-    if (res.exitCode !== 0) throw new Failure(loadError(acct))
-    const parsed = JSON.parse(res.stdout) as Obj
-    if (parsed.data == null) throw new Failure(loadError(acct))
-    const nodes = nodesOf(parsed.data.search).filter(x => x.__typename === 'PullRequest')
+        '-F', `q=is:pr is:open author:${acct} archived:false sort:updated-desc`,
+      ]
+      if (after !== null) argv.push('-F', `after=${after}`)
+      const res = await run(argv, env)
+      if (res.exitCode !== 0) throw new Failure(loadError(acct))
+      const parsed = JSON.parse(res.stdout) as Obj
+      const search = parsed.data?.search as Obj | undefined
+      if (search == null) throw new Failure(loadError(acct))
+      total = Number(search.issueCount ?? 0)
+      nodes.push(...nodesOf(search).filter(x => x.__typename === 'PullRequest'))
+      if (search.pageInfo?.hasNextPage !== true || !search.pageInfo.endCursor) break
+      after = String(search.pageInfo.endCursor)
+    }
 
     // A PR with more review threads than one page gets the rest, so the counts are whole.
     for (const node of nodes) {
@@ -497,7 +509,7 @@ const fetchOne = async (run: Run, acct: string): Promise<Pr[]> => {
         page = next
       }
     }
-    return nodes.map(parsePr)
+    return { prs: nodes.map(parsePr), total }
   } catch (err) {
     throw err instanceof Failure ? err : new Failure(loadError(acct))
   }
@@ -509,7 +521,12 @@ export const fetchPrs = async ($: GhHost, accounts: string[]): Promise<FetchResu
   const settled = await Promise.all(
     accounts.map(acct =>
       fetchOne(run, acct).then(
-        prs => ({ prs, error: null as string | null }),
+        ({ prs, total }) => ({
+          prs,
+          error: total > prs.length
+            ? `Showing the ${prs.length} most recently updated of ${total} open pull requests for ${acct}.`
+            : null as string | null,
+        }),
         (err: unknown) => ({
           prs: [] as Pr[],
           error: err instanceof Failure ? err.message : loadError(acct),

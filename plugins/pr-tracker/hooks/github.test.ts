@@ -115,8 +115,68 @@ test('fetchPrs: one account failing keeps the other account\'s PRs', async () =>
   expect(out.prs.map(p => p.key)).toEqual(['acme-co/widgets#101', 'acme-co/api#7'])
   const gql = calls.filter(c => c.argv[2] === 'graphql')
   expect(gql.length).toBe(1)
-  expect(gql[0]?.argv).toContain('q=is:pr is:open author:good-acct archived:false')
+  expect(gql[0]?.argv).toContain('q=is:pr is:open author:good-acct archived:false sort:updated-desc')
   expect(JSON.stringify(out)).not.toContain('tok-')
+})
+
+// A search page: the fixture's nodes renamed so each page holds different PRs.
+const page = (n: number, hasNextPage: boolean, issueCount: number) => {
+  const body = clone(search) as any
+  body.data.search.nodes = body.data.search.nodes.map((node: any) => ({
+    ...node,
+    id: `${node.id}-p${n}`,
+    number: node.number * 100 + n,
+    url: `${node.url}${n}`,
+  }))
+  body.data.search.issueCount = issueCount
+  body.data.search.pageInfo = { hasNextPage, endCursor: hasNextPage ? `cur-${n}` : null }
+  return JSON.stringify(body)
+}
+
+const signedIn = (answer: (e: Call) => Reply) =>
+  host(e => {
+    if (e.argv[1] === 'auth') return ok('tok-acct')
+    if (e.argv[2] === 'user') return ok('acct')
+    return answer(e)
+  })
+
+test('fetchPrs: pages through the search, most recently updated first', async () => {
+  const searches: (readonly string[])[] = []
+  const $ = signedIn(e => {
+    searches.push(e.argv)
+    const cursor = e.argv.find(a => a.startsWith('after='))
+    if (cursor === undefined) return ok(page(1, true, 6))
+    if (cursor === 'after=cur-1') return ok(page(2, true, 6))
+    return ok(page(3, false, 6))
+  })
+  const out = await fetchPrs($, ['acct'])
+  expect(searches.length).toBe(3)
+  expect(searches.every(a => a.includes('q=is:pr is:open author:acct archived:false sort:updated-desc'))).toBe(true)
+  expect(searches[1]).toContain('after=cur-1')
+  expect(searches[2]).toContain('after=cur-2')
+  expect(out.prs.length).toBe(6)
+  expect(out.errors).toEqual([])
+})
+
+test('fetchPrs: stops at 5 pages and says how many it left out', async () => {
+  let n = 0
+  const $ = signedIn(() => {
+    n += 1
+    return ok(page(n, true, 57))
+  })
+  const out = await fetchPrs($, ['acct'])
+  expect(n).toBe(5)
+  expect(out.prs.length).toBe(10)
+  expect(out.errors).toEqual(['Showing the 10 most recently updated of 57 open pull requests for acct.'])
+})
+
+test('fetchPrs: a later search page failing is a load error', async () => {
+  const $ = signedIn(e =>
+    e.argv.some(a => a.startsWith('after=')) ? { exitCode: 1, stdout: '', stderr: 'HTTP 502' } : ok(page(1, true, 4)),
+  )
+  const out = await fetchPrs($, ['acct'])
+  expect(out.prs).toEqual([])
+  expect(out.errors).toEqual(["Couldn't load pull requests for acct."])
 })
 
 test('fetchPrs: the same PR from two accounts appears once', async () => {
