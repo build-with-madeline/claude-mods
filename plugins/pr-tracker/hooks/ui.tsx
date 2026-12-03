@@ -13,7 +13,7 @@ import {
   ciOf,
   endedAt,
   endedLabel,
-  needsAttention,
+  needsYou,
   duration,
   reviewOf,
   updatedLabel,
@@ -53,41 +53,52 @@ const Header = (ui: UI, d: PaneData, hs: Handlers) => (
   </ui.Box>
 )
 
-const openRow = (ui: UI, d: PaneData, hs: Handlers, pr: Pr) => {
+/** `number` label, repo name only; the owner joins it when PRs span owners. */
+const repoLabel = (pr: Pr, multiOwner: boolean): string => {
+  const slash = pr.repo.indexOf('/')
+  const name = slash === -1 ? pr.repo : pr.repo.slice(slash + 1)
+  return `${multiOwner ? pr.repo : name}#${pr.number}`
+}
+
+/** The dim line under a row: CI word, review state, unresolved count. */
+const metaBits = (pr: Pr): string => {
+  const bits = [CI_WORD[ciOf(pr)], reviewOf(pr)]
+  if (pr.unresolvedCount > 0) bits.push(`${pr.unresolvedCount} unresolved`)
+  return bits.join('  ·  ')
+}
+
+const Row = (ui: UI, d: PaneData, hs: Handlers, pr: Pr, multiOwner: boolean) => {
   const { Box, Text, Button } = ui
   const ci = ciOf(pr)
   const autoFix = d.switches[pr.url]?.autoFix === true
   return (
-    <Box flexDirection="column" marginTop={1}>
+    <Box key={`r-${keyOf(pr.key)}`} flexDirection="column" marginTop={1}>
       <Button key={`row-${keyOf(pr.key)}`} plain onPress={() => hs.open(pr.key)}>
-        <Text bold wrap="truncate-end">
-          {pr.repo}#{pr.number} {pr.title}
+        <Text wrap="truncate-end">
+          <Text color={CI_COLOR[ci]}>{CI_ICON[ci]} </Text>
+          <Text bold>
+            {repoLabel(pr, multiOwner)} {pr.title}
+          </Text>
         </Text>
       </Button>
-      <Text>
-        <Text color={CI_COLOR[ci]}>
-          {CI_ICON[ci]} {CI_WORD[ci]}
-        </Text>
-        <Text dimColor>
-          {'  '}
-          {reviewOf(pr)}
-          {'  '}open {age(pr.createdAt, d.now)}
-        </Text>
-        {autoFix && <Text color="suggestion">{'  '}Auto-fix</Text>}
-        {needsAttention(pr) && <Text color="warning">{'  '}•</Text>}
+      <Text dimColor>
+        {'    '}
+        {metaBits(pr)}
+        {'  ·  '}open {age(pr.createdAt, d.now)}
+        {autoFix && <Text color="suggestion">{'  ·  '}Auto-fix</Text>}
       </Text>
     </Box>
   )
 }
 
-const endedRow = (ui: UI, d: PaneData, hs: Handlers, pr: Pr) => {
+const endedRow = (ui: UI, d: PaneData, hs: Handlers, pr: Pr, multiOwner: boolean) => {
   const { Box, Text, Button } = ui
   const merged = pr.state === 'merged'
   return (
-    <Box flexDirection="column" marginTop={1}>
+    <Box key={`e-${keyOf(pr.key)}`} flexDirection="column" marginTop={1}>
       <Button key={`row-${keyOf(pr.key)}`} plain onPress={() => hs.open(pr.key)}>
         <Text bold wrap="truncate-end">
-          {pr.repo}#{pr.number} {pr.title}
+          {repoLabel(pr, multiOwner)} {pr.title}
         </Text>
       </Button>
       <Text>
@@ -101,26 +112,49 @@ const endedRow = (ui: UI, d: PaneData, hs: Handlers, pr: Pr) => {
   )
 }
 
+const Group = (
+  ui: UI,
+  d: PaneData,
+  hs: Handlers,
+  title: string,
+  prs: Pr[],
+  multiOwner: boolean,
+  allClear?: string,
+) => {
+  const { Box, Text } = ui
+  return (
+    <Box key={`g-${title}`} flexDirection="column" marginTop={1}>
+      <Text bold>{title}</Text>
+      {prs.length === 0 && allClear !== undefined && <Text dimColor>{allClear}</Text>}
+      {prs.map(pr => Row(ui, d, hs, pr, multiOwner))}
+    </Box>
+  )
+}
+
 export const listView = (ui: UI, d: PaneData, hs: Handlers) => {
   const { Box, Text } = ui
   if (!d.hasAccounts) return <Text>{NO_ACCOUNTS}</Text>
   const open = byActivity(d.prs.filter(pr => pr.state === 'open'))
   const ended = byEnded(d.prs.filter(pr => pr.state !== 'open'))
+  const multiOwner = new Set(d.prs.map(p => p.repo.slice(0, Math.max(0, p.repo.indexOf('/'))))).size > 1
+  const needs = open.filter(needsYou)
+  const rest = open.filter(p => !needsYou(p))
   return (
     <Box flexDirection="column">
       {Header(ui, d, hs)}
       {d.errors.map(err => (
         <Text dimColor>{err}</Text>
       ))}
-      <Box flexDirection="column" marginTop={1}>
-        <Text bold>Open</Text>
-      </Box>
-      {d.updatedAt !== null && open.length === 0 && <Text>No open pull requests</Text>}
-      {open.map(pr => openRow(ui, d, hs, pr))}
+      {open.length === 0
+        ? d.updatedAt !== null && <Text>No open pull requests</Text>
+        : [
+            Group(ui, d, hs, 'Needs you', needs, multiOwner, 'Nothing waiting on you'),
+            rest.length > 0 && Group(ui, d, hs, 'Everything else', rest, multiOwner),
+          ]}
       {ended.length > 0 && (
-        <Box flexDirection="column" marginTop={1}>
+        <Box key="ended" flexDirection="column" marginTop={1}>
           <Text bold>Merged and closed · last 7 days</Text>
-          {ended.map(pr => endedRow(ui, d, hs, pr))}
+          {ended.map(pr => endedRow(ui, d, hs, pr, multiOwner))}
         </Box>
       )}
     </Box>

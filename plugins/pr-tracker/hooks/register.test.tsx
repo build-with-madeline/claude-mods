@@ -142,13 +142,14 @@ test('list: a row per PR with CI word and age', OPTS, async ($, on) => {
     const ui = await $.ui.mount({ ...PANE, surface })
     const rows = await rowsOf(ui)
     expect(rows.length).toBe(2)
-    expect((await ui.find({ type: 'Text', text: /acme-co\/widgets#101 Add widget export/ }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /widgets#101 Add widget export/ }))).toBeDefined()
     expect((await ui.find({ type: 'Text', text: /failing/ }))).toBeDefined()
     expect((await ui.find({ type: 'Text', text: /open \d+[dhm]/ }))).toBeDefined()
     expect((await ui.find({ type: 'Text', text: /Auto-fix/ }))).toBeDefined()
     expect((await ui.find({ type: 'Text', text: /Updated/ }))).toBeDefined()
-    // #101 has changes requested; #7 has nothing waiting.
-    expect((await ui.findAll({ type: 'Text', text: '•' })).filter(t => t.text.trim() === '•').length).toBe(1)
+    // #101 is failing with changes requested; #7 has nothing waiting.
+    expect((await ui.find({ type: 'Text', text: 'Needs you' }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: 'Everything else' }))).toBeDefined()
     await ui.unmount()
   }
 })
@@ -334,7 +335,7 @@ test('refresh: the timer fetches again after refreshSeconds and the list follows
   await clock.advance(2_000)
   expect(calls.graphql).toBe(2)
   expect((await rowsOf(ui)).length).toBe(1)
-  expect((await ui.find({ type: 'Text', text: /acme-co\/api#7/ }))).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /api#7/ }))).toBeDefined()
   await ui.unmount()
 })
 
@@ -436,9 +437,9 @@ test('list: merged and closed PRs get a second section with badges and ages', OP
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect((await ui.find({ type: 'Text', text: 'Merged and closed · last 7 days' }))).toBeDefined()
-    expect((await ui.find({ type: 'Text', text: 'Open' }))?.text).toBe('Open')
-    expect((await ui.find({ type: 'Text', text: /acme-co\/widgets#99 Fix widget cache/ }))).toBeDefined()
-    expect((await ui.find({ type: 'Text', text: /acme-co\/api#5 Try a new parser/ }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: 'Needs you' }))?.text).toBe('Needs you')
+    expect((await ui.find({ type: 'Text', text: /widgets#99 Fix widget cache/ }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /api#5 Try a new parser/ }))).toBeDefined()
     expect((await ui.find({ type: 'Text', text: /^Merged$/ }))?.text).toBe('Merged')
     expect((await ui.find({ type: 'Text', text: /^Closed$/ }))?.text).toBe('Closed')
     expect((await ui.find({ type: 'Text', text: /merged 3h ago/ }))).toBeDefined()

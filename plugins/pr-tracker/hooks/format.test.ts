@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { search } from './fixtures/search.js'
-import { byEnded, endedLabel, needsAttention } from './format.js'
+import { byEnded, endedLabel, needsAttention, needsYou } from './format.js'
 import { parsePr } from './github.js'
 import type { Pr } from '../types/index.js'
 
@@ -68,4 +68,21 @@ test('byEnded: newest merge or close first', () => {
   const b = done('merged', '2026-01-06T07:00:00Z')
   const c = done('merged', '2026-01-05T07:00:00Z')
   expect(byEnded([a, b, c])).toEqual([b, c, a])
+})
+
+test('needsYou: false when CI is fine and nothing is waiting', () => {
+  expect(needsYou(base())).toBe(false)
+})
+
+test('needsYou: true when CI is failing', () => {
+  const pr = base()
+  pr.checkCounts = { ...pr.checkCounts, failing: 1 }
+  expect(needsYou(pr)).toBe(true)
+})
+
+test('needsYou: true when changes are requested even with CI passing', () => {
+  const pr = base()
+  pr.checkCounts = { passing: 1, failing: 0, running: 0, skipped: 0 }
+  pr.reviewers = [{ login: 'dev-two', state: 'changes_requested', submittedAt: null }]
+  expect(needsYou(pr)).toBe(true)
 })
