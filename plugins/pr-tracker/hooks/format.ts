@@ -101,11 +101,15 @@ export const needsAttention = (pr: Pr): boolean => {
 }
 
 /**
- * A PR the author has to act on: CI is failing, or something is waiting
- * (changes requested, an unresolved thread, or a comment after the last commit).
- * Groups the list's "Needs you" section.
+ * A PR the author has to act on right now: CI is failing, a human asked for
+ * changes, or a review thread is unresolved (Greptile's included). Groups the
+ * list's "Needs you" section. A comment newer than the last commit is left out
+ * on purpose: it fires on stale PRs and would swamp the section.
  */
-export const needsYou = (pr: Pr): boolean => ciOf(pr) === 'failing' || needsAttention(pr)
+export const needsYou = (pr: Pr): boolean =>
+  ciOf(pr) === 'failing' ||
+  pr.reviewers.some(r => r.state === 'changes_requested') ||
+  pr.unresolvedCount > 0
 
 const lastActivity = (pr: Pr): number => {
   const times = [pr.createdAt, pr.lastCommitAt, pr.comments[0]?.createdAt]

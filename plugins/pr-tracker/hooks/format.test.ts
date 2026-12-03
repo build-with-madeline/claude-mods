@@ -86,3 +86,17 @@ test('needsYou: true when changes are requested even with CI passing', () => {
   pr.reviewers = [{ login: 'dev-two', state: 'changes_requested', submittedAt: null }]
   expect(needsYou(pr)).toBe(true)
 })
+
+test('needsYou: true when a review thread is unresolved', () => {
+  const pr = base()
+  pr.unresolvedCount = 1
+  expect(needsYou(pr)).toBe(true)
+})
+
+test('needsYou: false for a comment newer than the last commit, though needsAttention is true', () => {
+  const pr = base()
+  pr.checkCounts = { passing: 1, failing: 0, running: 0, skipped: 0 }
+  pr.comments = [{ author: 'dev-two', createdAt: '2026-01-05T11:00:00Z', text: 'new' }, ...pr.comments]
+  expect(needsAttention(pr)).toBe(true)
+  expect(needsYou(pr)).toBe(false)
+})
